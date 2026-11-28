@@ -6,12 +6,17 @@
  *
  * `by` picks which names count: the common name (and its "Kingfisher,
  * Malachite" index form), the scientific name, or both.
+ *
+ * The world list uses eBird's names, so a bird can carry local names too
+ * ("Cape Turtle Dove" for Ring-necked Dove). They count as common names.
  */
 
 export interface SearchableBird {
   displayName: string;
   alphabeticalName: string;
   scientificName: string;
+  /** other common names the bird is known by locally */
+  aliases?: string[];
 }
 
 export type SearchBy = "common" | "scientific" | "any";
@@ -40,7 +45,7 @@ const field = (names: string[]): Field => {
 /** Precompute once per bird list — search runs on every keystroke. */
 export function indexBirds<T extends SearchableBird>(birds: T[]) {
   return birds.map((bird) => {
-    const common = field([bird.displayName, bird.alphabeticalName]);
+    const common = field([bird.displayName, bird.alphabeticalName, ...(bird.aliases ?? [])]);
     const scientific = field([bird.scientificName]);
     const any: Field = { names: [...common.names, ...scientific.names], words: [...common.words, ...scientific.words] };
     return { bird, common, scientific, any };
@@ -73,4 +78,20 @@ export function searchBirds<T extends SearchableBird>(
     .sort((a, b) => a.score - b.score || label(a.bird).localeCompare(label(b.bird)))
     .slice(0, limit)
     .map((s) => s.bird);
+}
+
+/**
+ * The local name that explains a match, if the bird's own name doesn't:
+ * typing "cape turtle" finds Ring-necked Dove, and this returns
+ * "Cape Turtle (Ring-necked) Dove" to show beside it.
+ */
+export function matchedAlias(bird: SearchableBird, query: string): string | null {
+  const terms = fold(query).split(" ").filter(Boolean);
+  if (terms.length === 0 || !bird.aliases?.length) return null;
+  const hits = (name: string) => {
+    const words = fold(name).split(" ");
+    return terms.every((t) => words.some((w) => w.startsWith(t)) || fold(name).includes(t));
+  };
+  if (hits(bird.displayName) || hits(bird.alphabeticalName)) return null;
+  return bird.aliases.find(hits) ?? null;
 }

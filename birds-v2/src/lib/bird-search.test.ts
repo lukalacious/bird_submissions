@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { indexBirds, searchBirds } from "./bird-search";
+import { indexBirds, matchedAlias, searchBirds } from "./bird-search";
 
 const birds = [
   { displayName: "Southern Fiscal", alphabeticalName: "Fiscal, Southern", scientificName: "Lanius collaris" },
@@ -66,5 +66,34 @@ describe("searchBirds by common or scientific name", () => {
   it("lets apostrophes be left out", () => {
     expect(common("aberts")).toEqual(["Abert's Towhee"]);
     expect(common("abert's tow")).toEqual(["Abert's Towhee"]);
+  });
+});
+
+describe("local names", () => {
+  const dove = {
+    displayName: "Ring-necked Dove",
+    alphabeticalName: "Dove, Ring-necked",
+    scientificName: "Streptopelia capicola",
+    aliases: ["Cape Turtle (Ring-necked) Dove"],
+  };
+  const ibis = { displayName: "Hadada Ibis", alphabeticalName: "Ibis, Hadada", scientificName: "Bostrychia hagedash", aliases: ["Hadeda (Hadada) Ibis"] };
+  const plain = { displayName: "Laughing Dove", alphabeticalName: "Dove, Laughing", scientificName: "Spilopelia senegalensis" };
+  const localIndex = indexBirds([dove, ibis, plain]);
+
+  it("finds a bird by the name players know it by", () => {
+    expect(searchBirds(localIndex, "cape turtle dove", 10, "common")).toEqual([dove]);
+    expect(searchBirds(localIndex, "hadeda", 10, "common")).toEqual([ibis]);
+  });
+
+  it("doesn't search local names in scientific mode", () => {
+    expect(searchBirds(localIndex, "cape turtle", 10, "scientific")).toEqual([]);
+  });
+
+  it("names the local name only when the eBird name doesn't explain the match", () => {
+    expect(matchedAlias(dove, "cape turtle")).toBe("Cape Turtle (Ring-necked) Dove");
+    expect(matchedAlias(dove, "ring-necked")).toBeNull();
+    expect(matchedAlias(dove, "dove")).toBeNull();
+    expect(matchedAlias(plain, "laugh")).toBeNull();
+    expect(matchedAlias(dove, "")).toBeNull();
   });
 });
