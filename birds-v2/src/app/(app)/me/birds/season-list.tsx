@@ -12,14 +12,15 @@ interface Props {
   year: number;
   current: { year: number; month: number };
   birds: SeasonBird[];
-  openMonths: number[];
+  /** periods (months or weeks) still open: their birds are fixed on Twitch, not by request */
+  openPeriods: number[];
   /** species that can take a golden proof photo right now */
   photoSpecies: string[];
   requested: boolean;
 }
 
 /** The whole season by month. Photos can be added to any bird, any time. */
-export function SeasonList({ userId, year, current, birds, openMonths, photoSpecies, requested }: Props) {
+export function SeasonList({ userId, year, current, birds, openPeriods, photoSpecies, requested }: Props) {
   const canPhoto = new Set(photoSpecies);
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(
     requested ? { kind: "ok", text: "Request sent. An admin will look at it soon." } : null
@@ -58,7 +59,7 @@ export function SeasonList({ userId, year, current, birds, openMonths, photoSpec
                 {(b.photoUrl || (b.speciesId && canPhoto.has(b.speciesId))) && (
                   <PhotoButton userId={userId} submissionId={b.id} birdName={b.label} photoUrl={b.photoUrl} month={current} onNotice={setNotice} />
                 )}
-                {!openMonths.includes(m) && (
+                {!openPeriods.includes(b.period) && (
                   <Link href={`/me/request?submission=${b.id}`} className="text-sm font-semibold text-roller" aria-label={`Request a change to ${b.label}`}>
                     Change
                   </Link>

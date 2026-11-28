@@ -29,7 +29,7 @@ beforeAll(async () => {
   goldenSpecies = birds[0].speciesId;
   await db.specialBird.create({ data: { ...MONTH, kind: "GOLDEN", speciesId: goldenSpecies } });
   [golden, plain] = await Promise.all(
-    birds.map((b) => db.submission.create({ data: { userId: player.id, birdId: b.id, speciesId: b.speciesId, regionId: b.regionId, ...MONTH } }))
+    birds.map((b) => db.submission.create({ data: { userId: player.id, birdId: b.id, speciesId: b.speciesId, regionId: b.regionId, ...MONTH, period: MONTH.month } }))
   );
 });
 
@@ -39,7 +39,7 @@ afterAll(async () => {
 });
 
 const bonus = async () =>
-  (await db.userJoker.findUnique({ where: { userId_year_month: { userId: player.id, ...MONTH } } }))?.bonusJokers ?? 0;
+  (await db.userJoker.findUnique({ where: { userId_year_period: { userId: player.id, year: MONTH.year, period: MONTH.month } } }))?.bonusJokers ?? 0;
 
 describe("golden-bird proof photos", () => {
   it("refuses a photo on a bird that isn't golden", async () => {

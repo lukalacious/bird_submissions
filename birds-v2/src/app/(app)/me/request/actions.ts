@@ -4,8 +4,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requirePlayer } from "@/lib/dal";
-import { openMonths } from "@/lib/challenge-time";
-import { getSettings } from "@/lib/settings";
+import { openPeriods } from "@/lib/challenge-time";
+import { getCalendar } from "@/lib/settings";
 import type { ActionResult } from "../../twitch/actions";
 
 const RequestInput = z.object({
@@ -23,10 +23,10 @@ export async function createChangeRequest(_prev: ActionResult | null, formData: 
 
   const sub = await db.submission.findFirst({ where: { id: submissionId, userId: user.id }, include: { bird: { select: { displayName: true } } } });
   if (!sub) return { ok: false, error: "That bird isn't on your list." };
-  const settings = await getSettings();
-  const open = openMonths({ graceHours: settings.graceHours, timeZone: settings.timezone });
-  if (open.some((m) => m.year === sub.year && m.month === sub.month)) {
-    return { ok: false, error: "That month is still open, so you can change it yourself on Twitch." };
+  const { kindOf, graceHours, timeZone } = await getCalendar();
+  const open = openPeriods({ kind: kindOf, graceHours, timeZone });
+  if (open.some((p) => p.year === sub.year && p.period === sub.period)) {
+    return { ok: false, error: "That bird's period is still open, so you can change it yourself on Twitch." };
   }
   let replacementLabel: string | null = null;
   if (type === "SWAP") {

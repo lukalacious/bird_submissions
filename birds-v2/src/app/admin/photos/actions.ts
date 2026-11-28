@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/dal";
 import { recalculateBonusJokers } from "@/lib/bonus-db";
+import { getSeasonKinds } from "@/lib/settings";
 import { feedTag } from "@/lib/tags";
 
 const ReviewInput = z.object({
@@ -19,6 +20,7 @@ const ReviewInput = z.object({
 export async function reviewPhoto(formData: FormData) {
   const admin = await requireAdmin();
   const { photoId, decision } = ReviewInput.parse(Object.fromEntries(formData));
+  const kinds = await getSeasonKinds();
   await db.$transaction(async (tx) => {
     const photo = await tx.photo.update({
       where: { id: photoId },
@@ -28,7 +30,7 @@ export async function reviewPhoto(formData: FormData) {
         reviewedAt: new Date(),
       },
     });
-    await recalculateBonusJokers(tx, photo.userId, { year: photo.year, month: photo.month });
+    await recalculateBonusJokers(tx, photo.userId, { year: photo.year, month: photo.month }, kinds);
   });
   updateTag(feedTag);
   revalidatePath("/admin/photos");

@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { recalculateBonusJokers } from "@/lib/bonus-db";
 import { recalculateGroupJokers } from "@/lib/jokers-db";
+import { getSeasonKinds } from "@/lib/settings";
 
 /**
  * Apply an approved change to a closed month: remove a bird, or swap it for
@@ -9,11 +10,14 @@ import { recalculateGroupJokers } from "@/lib/jokers-db";
  * Returns an error string instead of applying when the swap breaks a rule.
  */
 export async function applyChangeRequest(requestId: string, adminId: string): Promise<string | null> {
+  const kinds = await getSeasonKinds();
   return db.$transaction(async (tx) => {
     const req = await tx.changeRequest.findUniqueOrThrow({ where: { id: requestId } });
     if (req.status !== "PENDING") return "This request was already handled.";
     const sub = req.submissionId ? await tx.submission.findUnique({ where: { id: req.submissionId } }) : null;
     const month = { year: req.year, month: req.month };
+    // group jokers live on the bird's period (its month, or its week)
+    const period = { year: req.year, period: sub?.period ?? req.month };
 
     if (req.type === "DELETE") {
       if (!sub) return "That bird is no longer on the list.";
@@ -29,8 +33,8 @@ export async function applyChangeRequest(requestId: string, adminId: string): Pr
       await tx.submission.update({ where: { id: sub.id }, data: { birdId: replacement.id, speciesId: replacement.speciesId, customName: null } });
     }
 
-    await recalculateGroupJokers(tx, req.userId, month);
-    await recalculateBonusJokers(tx, req.userId, month);
+    await recalculateGroupJokers(tx, req.userId, period);
+    await recalculateBonusJokers(tx, req.userId, month, kinds);
     await tx.changeRequest.update({
       where: { id: req.id },
       data: { status: "APPROVED", resolvedById: adminId, resolvedAt: new Date() },

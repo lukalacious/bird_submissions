@@ -5,10 +5,10 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/dal";
-import { getChallengeMonth } from "@/lib/challenge-time";
+import { getChallengeMonth, getChallengePeriod, kindAt, periodLabel } from "@/lib/challenge-time";
 import { logAdmin } from "@/lib/admin-log";
 import { addJokerAdjustment, eliminatePlayer, reinstatePlayer, removeJokerAdjustment, removePlayer, setRole } from "@/lib/admin-players";
-import { getSettings } from "@/lib/settings";
+import { getCalendar } from "@/lib/settings";
 import { feedTag, leaderboardTag } from "@/lib/tags";
 
 const Id = z.string().min(1);
@@ -20,11 +20,15 @@ async function context(formData: FormData) {
   const userId = Id.parse(formData.get("userId"));
   const user = await db.user.findUnique({ where: { id: userId }, select: { id: true, name: true, username: true, email: true } });
   if (!user) redirect("/admin/players");
-  const settings = await getSettings();
-  const current = getChallengeMonth(new Date(), settings.timezone);
+  const { settings, kindOf } = await getCalendar();
+  const now = new Date();
+  // adjustments are monthly (bonus jokers); eliminations happen in the current period
+  const current = getChallengeMonth(now, settings.timezone);
+  const period = getChallengePeriod(now, kindOf, settings.timezone);
+  const periodName = periodLabel(period, kindAt(kindOf, period.year));
   // forms on the Standing page come back to it
   const back = formData.get("back") === "standing" ? "/admin/standing" : `/admin/players/${userId}`;
-  return { admin, player: { id: user.id, name: user.username ?? user.name ?? user.email }, current, back };
+  return { admin, player: { id: user.id, name: user.username ?? user.name ?? user.email }, current, period, periodName, back };
 }
 
 function finish(back: string, current: { year: number; month: number }, result: { error: string } | { done: string }): never {
@@ -59,9 +63,9 @@ export async function undoAdjustment(formData: FormData) {
 }
 
 export async function eliminate(formData: FormData) {
-  const { admin, player, current, back } = await context(formData);
-  await eliminatePlayer(player.id, current);
-  await logAdmin(admin, "Eliminated by hand", player, `${monthName(current.month)} ${current.year}`);
+  const { admin, player, current, period, periodName, back } = await context(formData);
+  await eliminatePlayer(player.id, period);
+  await logAdmin(admin, "Eliminated by hand", player, `${periodName} ${period.year}`);
   finish(back, current, { done: `${player.name} is out of the ${current.year} season.` });
 }
 
@@ -70,7 +74,7 @@ export async function reinstate(formData: FormData) {
   const error = await reinstatePlayer(player.id, current.year);
   if (error) finish(back, current, { error });
   await logAdmin(admin, "Reinstated", player, `${current.year} season`);
-  finish(back, current, { done: `${player.name} is back in. Month-end judges them again from the next close.` });
+  finish(back, current, { done: `${player.name} is back in. The next period-end judges them again.` });
 }
 
 export async function changeRole(formData: FormData) {

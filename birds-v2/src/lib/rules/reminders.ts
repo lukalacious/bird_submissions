@@ -1,27 +1,31 @@
 import {
   checkInDeadline,
   getChallengeMonth,
-  monthEnd,
+  getChallengePeriod,
   openCheckInMonth,
+  periodEnd,
   timeUntil,
   type ChallengeMonth,
+  type Kinds,
 } from "@/lib/challenge-time";
 
 /**
  * Which reminders are due at `now` (the cron runs once a day, so each window
  * is one day wide; CronRun makes each send happen at most once).
- *  - monthEnd: 2–3 days before the month closes
- *  - checkIn:  1–2 days before last month's check-in closes
+ *  - periodEnd: 2–3 days before the period (month or week) closes — the
+ *    29th of a 31-day month, the Friday of a week
+ *  - checkIn:   1–2 days before last month's check-in closes (always monthly)
  */
-export function remindersDue(now: Date, opts: { deadlineDay: number; timeZone: string }) {
+export function remindersDue(now: Date, opts: { deadlineDay: number; timeZone: string; kinds: Kinds }) {
   const current = getChallengeMonth(now, opts.timeZone);
-  const toMonthEnd = timeUntil(monthEnd(current, opts.timeZone), now).days;
+  const period = getChallengePeriod(now, opts.kinds, opts.timeZone);
+  const toPeriodEnd = timeUntil(periodEnd(period, opts.kinds, opts.timeZone), now).days;
 
   const checkInMonth = openCheckInMonth({ now, deadlineDay: opts.deadlineDay, timeZone: opts.timeZone });
   const toCheckIn = checkInMonth ? timeUntil(checkInDeadline(checkInMonth, opts.deadlineDay, opts.timeZone), now).days : null;
 
   return {
-    monthEnd: toMonthEnd === 2 ? current : null,
+    periodEnd: toPeriodEnd === 2 ? period : null,
     // only last month's check-in: this month's is still days from closing
     checkIn: checkInMonth && toCheckIn === 1 && !sameMonth(checkInMonth, current) ? checkInMonth : null,
   };

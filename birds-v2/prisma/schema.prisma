@@ -200,7 +200,11 @@ model Submission {
   species    Species? @relation(fields: [speciesId], references: [id])
   customName String? // custom (unlisted) birds only
   year       Int
+  // calendar month the bird was logged in (Sightings, golden birds, check-ins)
   month      Int
+  // challenge period it counts towards: the month in a MONTHLY season, the
+  // week number in a WEEKLY one (see lib/challenge-time.ts)
+  period     Int
   isLifer    Boolean  @default(false)
   createdAt  DateTime @default(now())
   photo      Photo?
@@ -209,6 +213,7 @@ model Submission {
   @@unique([userId, speciesId, year])
   @@unique([userId, customName, year])
   @@index([userId, year, month])
+  @@index([userId, year, period])
   @@index([year, month])
 }
 
@@ -266,14 +271,15 @@ model UserJoker {
   userId         String
   user           User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   year           Int
-  month          Int
+  // period the jokers were earned in (month or week); spendable from the next
+  period         Int    @map("month")
   jokers         Float  @default(0) // group jokers, recalculated from submissions
   bonusJokers    Float  @default(0) // check-in bonus + photo awards
   totalJokers    Float  @default(0) // jokers + bonusJokers
   usedJokers     Float  @default(0)
   bonusBreakdown Json?
 
-  @@unique([userId, year, month])
+  @@unique([userId, year, period])
 }
 
 enum JokerSpendReason {
@@ -287,15 +293,15 @@ model JokerSpend {
   id          String           @id @default(cuid())
   userId      String
   user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  coversYear  Int
-  coversMonth Int
-  fromYear    Int
-  fromMonth   Int
+  coversYear   Int
+  coversPeriod Int              @map("coversMonth")
+  fromYear     Int
+  fromPeriod   Int              @map("fromMonth")
   amount      Float
   reason      JokerSpendReason
   createdAt   DateTime         @default(now())
 
-  @@index([userId, coversYear, coversMonth])
+  @@index([userId, coversYear, coversPeriod])
 }
 
 // An admin's manual correction to one player-month's bonus jokers (v1 had
@@ -337,8 +343,9 @@ model UserChallengeStatus {
   year             Int
   isEliminated     Boolean   @default(false)
   eliminatedAt     DateTime?
-  eliminationMonth Int?
-  joinedMonth      Int       @default(1)
+  // periods (months or weeks, per the season's Season.periodKind)
+  eliminationPeriod Int?     @map("eliminationMonth")
+  joinedPeriod      Int      @default(1) @map("joinedMonth")
 
   @@unique([userId, year])
   @@index([year, isEliminated])
@@ -359,8 +366,8 @@ model Settings {
   // Dale's rulings, as settings (see lib/rules/elimination.ts)
   // 0.5 + 0.5 from different months can cover one missing bird
   poolFractionalJokers Boolean  @default(true)
-  // this many empty months in a row eliminates even with jokers; null = never
-  maxEmptyMonths       Int?     @default(2)
+  // this many empty periods in a row eliminates even with jokers; null = never
+  maxEmptyPeriods      Int?     @default(2) @map("maxEmptyMonths")
   rules                String?
   updatedAt            DateTime @updatedAt
 }
@@ -426,9 +433,30 @@ model CronRun {
   id     String   @id @default(cuid())
   type   String
   year   Int
-  month  Int
+  // the month or week the run is for, as its type defines
+  period Int      @map("month")
   ranAt  DateTime @default(now())
   result Json?
 
-  @@unique([type, year, month])
+  @@unique([type, year, period])
+}
+
+enum PeriodKind {
+  MONTHLY
+  WEEKLY
+}
+
+// How one season is played. A season without a row is MONTHLY and uses the
+// Settings defaults (2026 and earlier). The admin settings page writes the
+// current season's row and refuses to change periodKind once it has started.
+// Targets live here, per season, so setting next season's 7 a week can't
+// change the season still being closed.
+model Season {
+  year                 Int        @id
+  periodKind           PeriodKind @default(MONTHLY)
+  // birds per period (month or full week); null = Settings.maxBirdsPerPeriod
+  maxBirdsPerPeriod    Int?
+  // birds needed to stay in per period; null = Settings.eliminationThreshold
+  eliminationThreshold Int?
+  updatedAt            DateTime   @updatedAt
 }

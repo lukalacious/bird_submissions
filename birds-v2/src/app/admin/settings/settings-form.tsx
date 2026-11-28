@@ -1,16 +1,19 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { saveSettings } from "./actions";
 
 export interface SettingsValues {
   currentYear: number;
+  periodKind: "MONTHLY" | "WEEKLY";
+  /** the season has started: monthly/weekly is fixed */
+  periodLocked: boolean;
   maxBirdsPerPeriod: number;
   eliminationThreshold: number;
   graceHours: number;
   checkInDeadlineDay: number;
   poolFractionalJokers: boolean;
-  maxEmptyMonths: number | null;
+  maxEmptyPeriods: number | null;
   rules: string | null;
 }
 
@@ -26,21 +29,81 @@ function Num({ name, label, hint, value, min, max }: { name: string; label: stri
   );
 }
 
+const KINDS = [
+  { value: "MONTHLY", label: "Monthly", hint: "A target per calendar month, as in 2026." },
+  { value: "WEEKLY", label: "Weekly", hint: "Monday to Sunday. The first and last weeks are shorter and need one bird per day at 7 a week." },
+] as const;
+
 export function SettingsForm({ values }: { values: SettingsValues }) {
   const [state, action, pending] = useActionState(saveSettings, null);
+  const [kind, setKind] = useState(values.periodKind);
+  const noun = kind === "MONTHLY" ? "month" : "week";
+
   return (
     <form action={action} className="space-y-8">
-      <fieldset className="grid gap-6 sm:grid-cols-2">
+      <fieldset className="space-y-6">
         <legend className="mb-4 text-xl font-semibold">Season</legend>
-        <Num name="currentYear" label="Season year" value={values.currentYear} min={2026} max={2100} />
-        <Num name="maxBirdsPerPeriod" label="Birds per month" hint="Monthly overrides on the Months page." value={values.maxBirdsPerPeriod} min={1} max={31} />
-        <Num name="eliminationThreshold" label="Birds needed to stay in" value={values.eliminationThreshold} min={0} max={31} />
+        <Num name="currentYear" label="Season year" hint="To set up next season, change the year and save first." value={values.currentYear} min={2026} max={2100} />
+
+        <fieldset className="space-y-3">
+          <legend className="font-semibold">Periods</legend>
+          {values.periodLocked ? (
+            <p className="max-w-prose text-ink-soft">
+              {values.currentYear} is {values.periodKind === "MONTHLY" ? "monthly" : "weekly"}. The season has started, so this can&apos;t change until
+              next season.
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {KINDS.map((k) => (
+                <label
+                  key={k.value}
+                  className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 ${kind === k.value ? "border-roller bg-roller-wash" : "border-rule"}`}
+                >
+                  <input
+                    type="radio"
+                    name="periodKind"
+                    value={k.value}
+                    checked={kind === k.value}
+                    onChange={() => setKind(k.value)}
+                    className="mt-1 size-5"
+                  />
+                  <span>
+                    <span className="block font-semibold">{k.label}</span>
+                    <span className="block text-sm text-ink-soft">{k.hint}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+          {!values.periodLocked && (
+            <p className="max-w-prose text-sm text-ink-soft">Fixed from 1 January: birds, jokers and eliminations are all counted per period.</p>
+          )}
+        </fieldset>
+
+        <div className="grid gap-6 sm:grid-cols-2">
+          <Num
+            name="maxBirdsPerPeriod"
+            label={`Birds per ${noun}`}
+            hint={kind === "MONTHLY" ? "Monthly overrides on the Months page." : "For a full week. Short weeks are pro-rated."}
+            value={values.maxBirdsPerPeriod}
+            min={1}
+            max={31}
+          />
+          <Num name="eliminationThreshold" label={`Birds needed per ${noun} to stay in`} value={values.eliminationThreshold} min={0} max={31} />
+        </div>
       </fieldset>
 
       <fieldset className="grid gap-6 sm:grid-cols-2">
         <legend className="mb-4 text-xl font-semibold">Deadlines</legend>
-        <Num name="graceHours" label="Grace after month-end (hours)" hint="Players can still fix last month's list. 0 = none." value={values.graceHours} min={0} max={168} />
-        <Num name="checkInDeadlineDay" label="Check-in closes on day" hint="Of the following month." value={values.checkInDeadlineDay} min={1} max={28} />
+        <Num
+          name="graceHours"
+          label={`Grace after ${noun}-end (hours)`}
+          hint={`Players can still fix last ${noun}'s list. 0 = none.${kind === "WEEKLY" ? " 24 suits weeks." : ""}`}
+          value={values.graceHours}
+          min={0}
+          max={168}
+        />
+        <Num name="checkInDeadlineDay" label="Check-in closes on day" hint="Of the following month. The check-in is monthly either way." value={values.checkInDeadlineDay} min={1} max={28} />
       </fieldset>
 
       <fieldset className="space-y-6">
@@ -48,17 +111,17 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
         <label className="flex items-start gap-3">
           <input type="checkbox" name="poolFractionalJokers" value="yes" defaultChecked={values.poolFractionalJokers} className="mt-1 size-5" />
           <span>
-            <span className="block font-semibold">Half jokers from different months can be combined</span>
-            <span className="block text-sm text-ink-soft">Off = v1 rule: only a month holding a whole joker can pay.</span>
+            <span className="block font-semibold">Half jokers from different {noun}s can be combined</span>
+            <span className="block text-sm text-ink-soft">Off = v1 rule: only a {noun} holding a whole joker can pay.</span>
           </span>
         </label>
         <Num
-          name="maxEmptyMonths"
-          label="Empty months in a row before elimination"
-          hint="Even with jokers left. Leave blank for the v1 rule (jokers can cover empty months forever)."
-          value={values.maxEmptyMonths ?? ""}
+          name="maxEmptyPeriods"
+          label={`Empty ${noun}s in a row before elimination`}
+          hint={`Even with jokers left. Leave blank for the v1 rule (jokers can cover empty ${noun}s forever).`}
+          value={values.maxEmptyPeriods ?? ""}
           min={1}
-          max={12}
+          max={53}
         />
       </fieldset>
 

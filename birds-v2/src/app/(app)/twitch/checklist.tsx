@@ -12,10 +12,13 @@ import { useOnline } from "@/lib/use-online";
 import { PhotoButton } from "@/components/photo-button";
 import { removeBird, submitBirds } from "./actions";
 
-export interface OpenMonth {
+/** A period (month or week) the player can add birds to right now. */
+export interface OpenPeriod {
   key: "current" | "previous";
   year: number;
-  month: number;
+  period: number;
+  /** "month" or "week" */
+  noun: string;
   label: string;
   cap: number;
   closesLabel: string | null;
@@ -36,7 +39,9 @@ interface Props {
   /** species that can take a golden proof photo right now (this month, or last month in grace) */
   photoSpecies: string[];
   season: SeasonBird[];
-  months: OpenMonth[];
+  months: OpenPeriod[];
+  /** calendar month a photo added now is filed under (golden birds are monthly) */
+  photoMonth: { year: number; month: number };
   isEliminated: boolean;
   /** admin on the test site, out of the real season but allowed to test */
   testingWhileOut?: boolean;
@@ -55,7 +60,7 @@ const SEARCH_MODES = [
   { key: "scientific", label: "Scientific name", example: "struthio" },
 ] as const satisfies readonly { key: SearchBy; label: string; example: string }[];
 
-export function Checklist({ userId, regionId, regionLabel, birds, golden: goldenList, photoSpecies, season, months, isEliminated, testingWhileOut }: Props) {
+export function Checklist({ userId, regionId, regionLabel, birds, golden: goldenList, photoSpecies, season, months, photoMonth, isEliminated, testingWhileOut }: Props) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   // typing stays smooth while 11,000 names are matched
@@ -63,7 +68,7 @@ export function Checklist({ userId, regionId, regionLabel, birds, golden: golden
   const [storedSearchBy, setSearchBy] = useStoredState<string>("twitch-search-by", "common");
   // anything else in storage (an old or hand-edited value) falls back to common names
   const searchBy: "common" | "scientific" = storedSearchBy === "scientific" ? "scientific" : "common";
-  const [target, setTarget] = useState<OpenMonth["key"]>("current");
+  const [target, setTarget] = useState<OpenPeriod["key"]>("current");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [view, setView] = useState<"mine" | "browse">("mine");
   const [browseMode, setBrowseMode] = useStoredState<BrowseMode>("twitch-browse-mode", "family");
@@ -89,7 +94,7 @@ export function Checklist({ userId, regionId, regionLabel, birds, golden: golden
   const twitchedMonth = new Map(
     seasonForMonth.filter((s) => s.speciesId).map((s) => [s.speciesId!, s.month] as const)
   );
-  const thisMonth = season.filter((s) => s.year === month.year && s.month === month.month);
+  const thisMonth = season.filter((s) => s.year === month.year && s.period === month.period);
   const inTray = new Set(tray.map((t) => t.birdId));
   const twitchedHere = birds.filter((b) => twitchedMonth.has(b.speciesId)).length;
   const trayCount = tray.length + customs.length;
@@ -219,7 +224,7 @@ export function Checklist({ userId, regionId, regionLabel, birds, golden: golden
         </div>
 
         {months.length > 1 && (
-          <div role="radiogroup" aria-label="Which month are you adding to?" className="grid grid-cols-2 gap-2">
+          <div role="radiogroup" aria-label={`Which ${month.noun} are you adding to?`} className="grid grid-cols-2 gap-2">
             {months.map((m) => (
               <button
                 key={m.key}
@@ -233,7 +238,7 @@ export function Checklist({ userId, regionId, regionLabel, birds, golden: golden
               >
                 <span className="block font-semibold">{m.label}</span>
                 <span className="block text-sm text-ink-soft">
-                  {m.closesLabel ? `Still open until ${m.closesLabel}` : "This month"}
+                  {m.closesLabel ? `Still open until ${m.closesLabel}` : `This ${m.noun}`}
                 </span>
               </button>
             ))}
@@ -370,7 +375,7 @@ export function Checklist({ userId, regionId, regionLabel, birds, golden: golden
                         submissionId={s.id}
                         birdName={s.label}
                         photoUrl={s.photoUrl}
-                        month={months[0]}
+                        month={photoMonth}
                         onNotice={setNotice}
                       />
                     )}

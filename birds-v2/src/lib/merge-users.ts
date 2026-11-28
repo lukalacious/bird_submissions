@@ -14,7 +14,7 @@ async function loadSide(tx: Tx | typeof db, userId: string) {
     tx.submission.findMany({
       where: { userId },
       select: {
-        id: true, speciesId: true, customName: true, year: true, month: true,
+        id: true, speciesId: true, customName: true, year: true, month: true, period: true,
         bird: { select: { displayName: true } },
       },
       orderBy: [{ year: "asc" }, { month: "asc" }, { createdAt: "asc" }],
@@ -25,7 +25,9 @@ async function loadSide(tx: Tx | typeof db, userId: string) {
     id: s.id, speciesId: s.speciesId, customName: s.customName, year: s.year, month: s.month,
     label: s.bird?.displayName ?? s.customName ?? "Unknown bird",
   }));
-  return { user, submissions: subs, checkIns };
+  // group jokers live on periods (months or weeks), so recalculation needs them
+  const periods = submissions.map((s) => ({ id: s.id, year: s.year, period: s.period }));
+  return { user, submissions: subs, checkIns, periods };
 }
 
 /** Dry run for the admin preview. Nothing is written. */
@@ -47,7 +49,11 @@ export async function executeMerge(sourceId: string, targetId: string, adminId: 
     async (tx) => {
       const [source, target] = await Promise.all([loadSide(tx, sourceId), loadSide(tx, targetId)]);
       const plan = planMerge({ source, target });
-      const months = new Map(plan.affectedMonths.map((m) => [`${m.year}-${m.month}`, m]));
+      // every source period touched by a moved or dropped bird
+      const touched = new Set([...plan.moveSubmissionIds, ...plan.dropSubmissions.map((d) => d.id)]);
+      const periods = new Map(
+        source.periods.filter((p) => touched.has(p.id)).map((p) => [`${p.year}-${p.period}`, { year: p.year, period: p.period }])
+      );
 
       // Birds
       await tx.submission.deleteMany({ where: { id: { in: plan.dropSubmissions.map((s) => s.id) } } });
@@ -60,10 +66,10 @@ export async function executeMerge(sourceId: string, targetId: string, adminId: 
       }
       await tx.monthlyCheckIn.updateMany({ where: { userId: sourceId }, data: { userId: targetId } });
 
-      // Jokers: same month on both → keep the larger form bonus, add up jokers spent
+      // Jokers: same period on both → keep the larger form bonus, add up jokers spent
       const sourceJokers = await tx.userJoker.findMany({ where: { userId: sourceId } });
       for (const sj of sourceJokers) {
-        const key = { userId_year_month: { userId: targetId, year: sj.year, month: sj.month } };
+        const key = { userId_year_period: { userId: targetId, year: sj.year, period: sj.period } };
         const tj = await tx.userJoker.findUnique({ where: key });
         if (tj) {
           await tx.userJoker.update({
@@ -78,16 +84,16 @@ export async function executeMerge(sourceId: string, targetId: string, adminId: 
         } else {
           await tx.userJoker.update({ where: { id: sj.id }, data: { userId: targetId } });
         }
-        months.set(`${sj.year}-${sj.month}`, { year: sj.year, month: sj.month });
+        periods.set(`${sj.year}-${sj.period}`, { year: sj.year, period: sj.period });
       }
       await tx.jokerSpend.updateMany({ where: { userId: sourceId }, data: { userId: targetId } });
       await tx.jokerAdjustment.updateMany({ where: { userId: sourceId }, data: { userId: targetId } });
 
-      // Season status: earliest join month, target's elimination state
+      // Season status: earliest join period, target's elimination state
       for (const ss of await tx.userChallengeStatus.findMany({ where: { userId: sourceId } })) {
         const ts = await tx.userChallengeStatus.findUnique({ where: { userId_year: { userId: targetId, year: ss.year } } });
         if (ts) {
-          await tx.userChallengeStatus.update({ where: { id: ts.id }, data: { joinedMonth: Math.min(ts.joinedMonth, ss.joinedMonth) } });
+          await tx.userChallengeStatus.update({ where: { id: ts.id }, data: { joinedPeriod: Math.min(ts.joinedPeriod, ss.joinedPeriod) } });
           await tx.userChallengeStatus.delete({ where: { id: ss.id } });
         } else {
           await tx.userChallengeStatus.update({ where: { id: ss.id }, data: { userId: targetId } });
@@ -115,7 +121,7 @@ export async function executeMerge(sourceId: string, targetId: string, adminId: 
       // Link requests reference the source with cascade — the audit lives in MergeEvent
       await tx.user.delete({ where: { id: sourceId } });
 
-      for (const m of months.values()) await recalculateGroupJokers(tx, targetId, m);
+      for (const p of periods.values()) await recalculateGroupJokers(tx, targetId, p);
       return movedRows;
     },
     { timeout: 30_000 }

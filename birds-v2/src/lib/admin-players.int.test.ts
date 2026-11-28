@@ -14,13 +14,15 @@ const { addJokerAdjustment, removeJokerAdjustment, eliminatePlayer, reinstatePla
 const { getStandings } = await import("./standing");
 
 const MONTH = { year: 2098, month: 4 };
+// 2098 has no Season row: monthly, so the month is the period
+const PERIOD = { year: 2098, period: 4 };
 const stamp = Date.now();
 const email = `admin-edit-${stamp}@example.test`;
 const adminEmail = `admin-edit-admin-${stamp}@example.test`;
 let userId = "";
 let adminId = "";
 
-const row = () => db.userJoker.findUnique({ where: { userId_year_month: { userId, ...MONTH } } });
+const row = () => db.userJoker.findUnique({ where: { userId_year_period: { userId, ...PERIOD } } });
 
 beforeAll(async () => {
   userId = (await db.user.create({ data: { email, emailNormalized: email, identityCheckedAt: new Date() } })).id;
@@ -44,7 +46,7 @@ describe("joker adjustments", () => {
     expect(await addJokerAdjustment({ userId, month: MONTH, amount: 1.5, reason: "missed lifer", adminId })).toBeNull();
     expect(await addJokerAdjustment({ userId, month: MONTH, amount: -0.5, reason: "double counted", adminId })).toBeNull();
     await db.monthlyCheckIn.create({ data: { userId, ...MONTH, within15km: true } });
-    await recalculateBonusJokers(db, userId, MONTH); // what a check-in save or photo review does
+    await recalculateBonusJokers(db, userId, MONTH, "MONTHLY"); // what a check-in save or photo review does
 
     const r = await row();
     expect(r?.bonusJokers).toBe(6); // +5 within 15 km, +1.5, −0.5
@@ -66,12 +68,12 @@ describe("joker adjustments", () => {
 
 describe("eliminate and reinstate", () => {
   it("puts a player out by hand and brings them back", async () => {
-    await eliminatePlayer(userId, MONTH);
-    let { players } = await getStandings(MONTH, userId);
-    expect(players[0].standing).toEqual({ kind: "out", eliminationMonth: 4 });
+    await eliminatePlayer(userId, PERIOD);
+    let { players } = await getStandings(PERIOD, "MONTHLY", userId);
+    expect(players[0].standing).toEqual({ kind: "out", eliminationPeriod: 4 });
 
     expect(await reinstatePlayer(userId, MONTH.year)).toBeNull();
-    ({ players } = await getStandings(MONTH, userId));
+    ({ players } = await getStandings(PERIOD, "MONTHLY", userId));
     // a player with no record before the ruling is back to "first month", not judged from January
     expect(players[0].standing).toEqual({ kind: "exempt" });
     expect(await reinstatePlayer(userId, MONTH.year)).toMatch(/isn't out/);

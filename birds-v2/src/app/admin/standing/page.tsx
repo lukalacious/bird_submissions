@@ -3,17 +3,16 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/dal";
-import { getChallengeMonth, monthEnd, timeUntil } from "@/lib/challenge-time";
-import { getMonthRules, getSettings } from "@/lib/settings";
+import { getChallengePeriod, kindAt, periodEnd, periodLabel, periodNoun, periodShortLabel, timeUntil } from "@/lib/challenge-time";
+import { getCalendar, getPeriodRules } from "@/lib/settings";
 import { getStandings } from "@/lib/standing";
 import { eliminate, reinstate } from "../players/actions";
 import { STANDING_LABEL } from "./describe";
 
 export const metadata = { title: "Standing" };
 
-const MONTH = new Intl.DateTimeFormat("en-ZA", { month: "long", timeZone: "UTC" });
-const SHORT = new Intl.DateTimeFormat("en-ZA", { month: "narrow", timeZone: "UTC" });
-const monthName = (m: number, f = MONTH) => f.format(new Date(Date.UTC(2026, m - 1, 15)));
+/** Periods shown per player: a whole season of months, or the last 12 weeks. */
+const SHOWN = 12;
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 const FILTERS = [
@@ -37,33 +36,38 @@ export default function StandingPage({ searchParams }: PageProps<"/admin/standin
 async function Standing({ searchParams }: Pick<PageProps<"/admin/standing">, "searchParams">) {
   await connection();
   await requireAdmin();
-  const [{ show, done, error }, settings] = await Promise.all([searchParams, getSettings()]);
-  const current = getChallengeMonth(new Date(), settings.timezone);
-  const [{ players, threshold }, users, monthRules] = await Promise.all([
-    getStandings(current),
+  const [{ show, done, error }, { settings, kindOf }] = await Promise.all([searchParams, getCalendar()]);
+  const current = getChallengePeriod(new Date(), kindOf, settings.timezone);
+  const kind = kindAt(kindOf, current.year);
+  const noun = periodNoun(kind);
+  const firstShown = Math.max(1, current.period - SHOWN + 1);
+  const shownPeriods = Array.from({ length: current.period - firstShown + 1 }, (_, i) => firstShown + i);
+  const [{ players, threshold }, users, periodRules] = await Promise.all([
+    getStandings(current, kind),
     db.user.findMany({ select: { id: true, name: true, username: true, email: true } }),
-    // each past month is shaded against its own target (February needed 28, not 31)
-    Promise.all(Array.from({ length: current.month }, (_, i) => getMonthRules({ year: current.year, month: i + 1 }))),
+    // each past period is shaded against its own target (February needed 28, a 3-day week 3)
+    Promise.all(shownPeriods.map((period) => getPeriodRules({ year: current.year, period }, kind))),
   ]);
+  const label = (period: number) => periodLabel({ year: current.year, period }, kind);
   const nameOf = new Map(users.map((u) => [u.id, u.username ?? u.name ?? u.email]));
 
   // people who have played this season, or were put out of it
   const active = players
-    .filter((p) => p.months.some((n) => n > 0) || p.standing.kind === "out")
+    .filter((p) => p.periods.some((n) => n > 0) || p.standing.kind === "out")
     .sort((a, b) => (nameOf.get(a.userId) ?? "").localeCompare(nameOf.get(b.userId) ?? ""));
   const count = (kind: string) => active.filter((p) => p.standing.kind === kind).length;
   const filter = FILTERS.some((f) => f.key === show) ? (show as (typeof FILTERS)[number]["key"]) : "all";
   const shown = filter === "all" ? active : active.filter((p) => p.standing.kind === filter);
-  const { days } = timeUntil(monthEnd(current, settings.timezone));
-  const cell = (n: number, month: number) =>
-    n >= monthRules[month - 1].eliminationThreshold ? "bg-roller-wash" : n > 0 ? "bg-paper-sunk" : "border border-rule";
+  const { days } = timeUntil(periodEnd(current, kind, settings.timezone));
+  const cell = (n: number, period: number) =>
+    n >= periodRules[period - firstShown].eliminationThreshold ? "bg-roller-wash" : n > 0 ? "bg-paper-sunk" : "border border-rule";
 
   return (
     <>
       <p className="max-w-prose text-ink-soft">
-        What month-end would do if {monthName(current.month)} closed on today&apos;s numbers. Players need {threshold}{" "}
+        What {noun}-end would do if {label(current.period)} closed on today&apos;s numbers. Players need {threshold}{" "}
         birds; each one missing costs a joker. {days} {days === 1 ? "day" : "days"} left
-        {settings.graceHours > 0 && `, then ${settings.graceHours} hours to fix lists before the month closes`}.
+        {settings.graceHours > 0 && `, then ${settings.graceHours} hours to fix lists before the ${noun} closes`}.
       </p>
 
       {typeof done === "string" && (
@@ -98,36 +102,39 @@ async function Standing({ searchParams }: Pick<PageProps<"/admin/standing">, "se
         <ul className="space-y-3">
           {shown.map((p) => {
             const name = nameOf.get(p.userId) ?? "Player";
-            const kind = p.standing.kind;
+            const state = p.standing.kind;
             return (
-              <li key={p.userId} className={`space-y-3 rounded-2xl border bg-paper-raised p-4 ${kind === "at-risk" ? "border-2 border-alarm" : "border-rule"}`}>
+              <li key={p.userId} className={`space-y-3 rounded-2xl border bg-paper-raised p-4 ${state === "at-risk" ? "border-2 border-alarm" : "border-rule"}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <Link href={`/admin/players/${p.userId}`} className="text-lg font-semibold underline underline-offset-4">
                     {name}
                   </Link>
                   <p>
-                    <strong>{STANDING_LABEL[kind]}</strong>
-                    {kind === "at-risk" && p.standing.kind === "at-risk" && `: needs ${p.standing.birdsToSafety} more`}
-                    {kind === "covered" && p.standing.kind === "covered" && `: ${p.standing.shortfall} short`}
-                    {kind === "out" && p.standing.kind === "out" && p.standing.eliminationMonth && ` since ${monthName(p.standing.eliminationMonth)}`}
+                    <strong>{state === "exempt" ? `First ${noun}` : STANDING_LABEL[state]}</strong>
+                    {p.standing.kind === "at-risk" && `: needs ${p.standing.birdsToSafety} more`}
+                    {p.standing.kind === "covered" && `: ${p.standing.shortfall} short`}
+                    {p.standing.kind === "out" && p.standing.eliminationPeriod && ` since ${label(p.standing.eliminationPeriod)}`}
                   </p>
                 </div>
-                <ol aria-label={`${name}'s birds by month`} className="grid grid-cols-12 gap-1 text-center text-sm">
-                  {p.months.slice(0, current.month).map((n, i) => (
-                    <li key={i} className={`rounded-md py-1 ${cell(n, i + 1)}`}>
-                      <span aria-hidden className="block text-xs text-ink-soft">
-                        {monthName(i + 1, SHORT)}
-                      </span>
-                      <span className="sr-only">{monthName(i + 1)}: </span>
-                      <span className="font-semibold tabular-nums">{n}</span>
-                    </li>
-                  ))}
+                <ol aria-label={`${name}'s birds by ${noun}`} className="grid grid-cols-6 gap-1 text-center text-sm sm:grid-cols-12">
+                  {shownPeriods.map((period) => {
+                    const n = p.periods[period - 1] ?? 0;
+                    return (
+                      <li key={period} className={`rounded-md py-1 ${cell(n, period)}`}>
+                        <span aria-hidden className="block text-xs text-ink-soft">
+                          {periodShortLabel({ year: current.year, period }, kind)}
+                        </span>
+                        <span className="sr-only">{label(period)}: </span>
+                        <span className="font-semibold tabular-nums">{n}</span>
+                      </li>
+                    );
+                  })}
                 </ol>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-sm text-ink-soft">
-                    {p.birdCount} of {threshold} in {monthName(current.month)} · {fmt(p.jokersLeft)} jokers ready
+                    {p.birdCount} of {threshold} in {label(current.period)} · {fmt(p.jokersLeft)} jokers ready
                   </p>
-                  {kind === "out" ? (
+                  {state === "out" ? (
                     <form action={reinstate}>
                       <input type="hidden" name="userId" value={p.userId} />
                       <input type="hidden" name="back" value="standing" />

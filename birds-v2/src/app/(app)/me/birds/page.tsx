@@ -2,9 +2,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { requirePlayer } from "@/lib/dal";
-import { getChallengeMonth, openMonths } from "@/lib/challenge-time";
+import { getChallengeMonth, openMonths, openPeriods } from "@/lib/challenge-time";
 import { getGoldenSpecies, getPlayerSeason } from "@/lib/checklist";
-import { getSettings } from "@/lib/settings";
+import { getCalendar } from "@/lib/settings";
 import { db } from "@/lib/db";
 import { SeasonList } from "./season-list";
 
@@ -26,15 +26,18 @@ export default function MyBirdsPage({ searchParams }: PageProps<"/me/birds">) {
 async function Season({ searchParams }: Pick<PageProps<"/me/birds">, "searchParams">) {
   await connection();
   const user = await requirePlayer();
-  const settings = await getSettings();
-  const current = getChallengeMonth(new Date(), settings.timezone);
-  const months = openMonths({ graceHours: settings.graceHours, timeZone: settings.timezone });
+  const { settings, kindOf } = await getCalendar();
+  const now = new Date();
+  const current = getChallengeMonth(now, settings.timezone);
+  // golden photos are monthly; self-service fixes follow the open periods
+  const months = openMonths({ now, graceHours: settings.graceHours, timeZone: settings.timezone });
+  const periods = openPeriods({ kind: kindOf, now, graceHours: settings.graceHours, timeZone: settings.timezone });
   const [{ birds }, { requested }, goldenLists] = await Promise.all([
     getPlayerSeason(user.id, current.year),
     searchParams,
     Promise.all(months.map((m) => getGoldenSpecies(m))),
   ]);
-  const open = months.filter((m) => m.year === current.year).map((m) => m.month);
+  const open = periods.filter((p) => p.year === current.year).map((p) => p.period);
   return (
     <>
     <SeasonList
@@ -42,7 +45,7 @@ async function Season({ searchParams }: Pick<PageProps<"/me/birds">, "searchPara
       year={current.year}
       current={current}
       birds={birds}
-      openMonths={open}
+      openPeriods={open}
       photoSpecies={[...new Set(goldenLists.flat())]}
       requested={requested === "1"}
     />

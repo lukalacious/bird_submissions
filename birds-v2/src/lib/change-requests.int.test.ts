@@ -25,7 +25,7 @@ beforeAll(async () => {
   const region = await db.region.findFirstOrThrow();
   birds = await db.bird.findMany({ where: { regionId: region.id }, distinct: ["speciesId"], take: 3, select: { id: true, speciesId: true, regionId: true } });
   await db.submission.createMany({
-    data: birds.slice(0, 2).map((b) => ({ userId, birdId: b.id, speciesId: b.speciesId, regionId: b.regionId, ...MONTH })),
+    data: birds.slice(0, 2).map((b) => ({ userId, birdId: b.id, speciesId: b.speciesId, regionId: b.regionId, ...MONTH, period: MONTH.month })),
   });
 });
 
@@ -72,7 +72,7 @@ describe("reviewPhoto", () => {
       return f;
     };
     const bonus = async () =>
-      (await db.userJoker.findUniqueOrThrow({ where: { userId_year_month: { userId, ...MONTH } } })).bonusJokers;
+      (await db.userJoker.findUniqueOrThrow({ where: { userId_year_period: { userId, year: MONTH.year, period: MONTH.month } } })).bonusJokers;
 
     await reviewPhoto(form("approve"));
     expect(await bonus()).toBe(1);

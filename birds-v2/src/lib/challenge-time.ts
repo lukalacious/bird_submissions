@@ -147,3 +147,173 @@ export function openCheckInMonth(opts: {
   const previous = previousMonth(current);
   return isCheckInOpen(previous, opts) ? previous : null;
 }
+
+// ---------------------------------------------------------------------------
+// Challenge periods: the unit a target, the elimination check and group
+// jokers run on. A season is MONTHLY (period = month, 1–12) or WEEKLY.
+//
+// Weekly seasons run Monday 00:00 to Sunday 23:59 local time. Week 1 is the
+// week holding 1 January, cut short at 1 January; the last week is cut short
+// at 31 December. A partial week's target is pro-rated (see period-rules).
+// So in 2027 (1 Jan is a Friday) week 1 is Fri 1–Sun 3 Jan, week 2 is
+// Mon 4–Sun 10 Jan, and week 53 is Mon 27–Fri 31 Dec.
+// ---------------------------------------------------------------------------
+
+export type PeriodKind = "MONTHLY" | "WEEKLY";
+
+/**
+ * A season's period kind, or a lookup by season year. Seasons can differ
+ * (2026 monthly, 2027 weekly), and the grace window of one season's last
+ * period runs into the next season, so code that crosses a season boundary
+ * passes the lookup.
+ */
+export type Kinds = PeriodKind | ((year: number) => PeriodKind);
+export const kindAt = (kinds: Kinds, year: number): PeriodKind => (typeof kinds === "function" ? kinds(year) : kinds);
+
+/** One period of one season. In a MONTHLY season `period` is the month. */
+export type ChallengePeriod = { year: number; period: number };
+
+/** A calendar day, no time zone attached. */
+export type CalendarDay = { year: number; month: number; day: number };
+
+const DAY_MS = 86_400_000;
+const utcDay = ({ year, month, day }: CalendarDay) => Date.UTC(year, month - 1, day);
+
+function dayFromUtc(ms: number): CalendarDay {
+  const d = new Date(ms);
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+}
+
+const isLeap = (year: number) => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+const daysInYear = (year: number) => (isLeap(year) ? 366 : 365);
+
+/** 0-based day of the year. */
+const dayOfYear = (d: CalendarDay) => Math.round((utcDay(d) - Date.UTC(d.year, 0, 1)) / DAY_MS);
+
+/** Days 1 January sits after the Monday of its week (Mon = 0 … Sun = 6). */
+const jan1Offset = (year: number) => (new Date(Date.UTC(year, 0, 1)).getUTCDay() + 6) % 7;
+
+/** Number of periods in a season: 12 months, or 53–54 weeks. */
+export function periodsInSeason(year: number, kinds: Kinds): number {
+  if (kindAt(kinds, year) === "MONTHLY") return 12;
+  return Math.floor((daysInYear(year) - 1 + jan1Offset(year)) / 7) + 1;
+}
+
+/** The period a calendar day falls in. */
+export function periodOfDay(d: CalendarDay, kinds: Kinds): ChallengePeriod {
+  if (kindAt(kinds, d.year) === "MONTHLY") return { year: d.year, period: d.month };
+  return { year: d.year, period: Math.floor((dayOfYear(d) + jan1Offset(d.year)) / 7) + 1 };
+}
+
+/** First and last calendar day of a period (inclusive). */
+export function periodDays({ year, period }: ChallengePeriod, kinds: Kinds): { first: CalendarDay; last: CalendarDay } {
+  if (kindAt(kinds, year) === "MONTHLY") {
+    return { first: { year, month: period, day: 1 }, last: { year, month: period, day: daysInMonth({ year, month: period }) } };
+  }
+  const offset = jan1Offset(year);
+  const start = Math.max(0, (period - 1) * 7 - offset);
+  const end = Math.min(daysInYear(year) - 1, period * 7 - offset - 1);
+  const jan1 = Date.UTC(year, 0, 1);
+  return { first: dayFromUtc(jan1 + start * DAY_MS), last: dayFromUtc(jan1 + end * DAY_MS) };
+}
+
+/** Length of a period in days: 28–31 for a month, 1–7 for a week. */
+export function periodLength(p: ChallengePeriod, kinds: Kinds): number {
+  const { first, last } = periodDays(p, kinds);
+  return Math.round((utcDay(last) - utcDay(first)) / DAY_MS) + 1;
+}
+
+export function getChallengePeriod(now: Date, kinds: Kinds, timeZone = DEFAULT_TIMEZONE): ChallengePeriod {
+  const { year, month, day } = zonedParts(now, timeZone);
+  return periodOfDay({ year, month, day }, kinds);
+}
+
+export function previousPeriod({ year, period }: ChallengePeriod, kinds: Kinds): ChallengePeriod {
+  return period > 1 ? { year, period: period - 1 } : { year: year - 1, period: periodsInSeason(year - 1, kinds) };
+}
+
+export function nextPeriod({ year, period }: ChallengePeriod, kinds: Kinds): ChallengePeriod {
+  return period < periodsInSeason(year, kinds) ? { year, period: period + 1 } : { year: year + 1, period: 1 };
+}
+
+/** Instant the period starts (local midnight on its first day). */
+export function periodStart(p: ChallengePeriod, kinds: Kinds, timeZone = DEFAULT_TIMEZONE): Date {
+  const { first } = periodDays(p, kinds);
+  return zonedMidnight(first.year, first.month, first.day, timeZone);
+}
+
+/** Instant the period ends (local midnight after its last day). */
+export function periodEnd(p: ChallengePeriod, kinds: Kinds, timeZone = DEFAULT_TIMEZONE): Date {
+  const { last } = periodDays(p, kinds);
+  return zonedMidnight(last.year, last.month, last.day + 1, timeZone);
+}
+
+type PeriodOpts = { kind: Kinds; now?: Date; graceHours?: number; timeZone?: string };
+
+/** Can birds still be added to `target`? The current period, and the last one during its grace window. */
+export function isPeriodOpen(target: ChallengePeriod, opts: PeriodOpts): boolean {
+  const { kind, now = new Date(), graceHours = 0, timeZone = DEFAULT_TIMEZONE } = opts;
+  const closes = periodEnd(target, kind, timeZone).getTime() + graceHours * 3_600_000;
+  return now.getTime() >= periodStart(target, kind, timeZone).getTime() && now.getTime() < closes;
+}
+
+/** Periods a player can add to right now, newest first. */
+export function openPeriods(opts: PeriodOpts): ChallengePeriod[] {
+  const { kind, now = new Date(), timeZone = DEFAULT_TIMEZONE } = opts;
+  const current = getChallengePeriod(now, kind, timeZone);
+  const previous = previousPeriod(current, kind);
+  return isPeriodOpen(previous, opts) ? [current, previous] : [current];
+}
+
+/**
+ * The calendar month a bird logged now for period `p` belongs to: today's
+ * month, or the period's last day when it is logged during the grace window.
+ * Keeps the monthly views (Sightings, golden birds, check-ins) right in a
+ * weekly season.
+ */
+export function calendarMonthFor(p: ChallengePeriod, kind: Kinds, now: Date, timeZone = DEFAULT_TIMEZONE): ChallengeMonth {
+  if (now.getTime() >= periodEnd(p, kind, timeZone).getTime()) {
+    const { last } = periodDays(p, kind);
+    return { year: last.year, month: last.month };
+  }
+  return getChallengeMonth(now, timeZone);
+}
+
+/**
+ * The period a calendar month's bonus jokers (check-in, golden photos) are
+ * credited to: the period holding the month's last day. Spendable from the
+ * period after, like every joker.
+ */
+export function bonusPeriodFor({ year, month }: ChallengeMonth, kind: Kinds): ChallengePeriod {
+  return periodOfDay({ year, month, day: daysInMonth({ year, month }) }, kind);
+}
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const shortMonth = (m: number) => MONTH_NAMES[m - 1].slice(0, 3);
+
+/** "March", or "Week 2 · 4–10 Jan" / "Week 5 · 25 Jan–31 Jan" style labels. */
+export function periodLabel(p: ChallengePeriod, kinds: Kinds): string {
+  const kind = kindAt(kinds, p.year);
+  if (kind === "MONTHLY") return MONTH_NAMES[p.period - 1];
+  const { first, last } = periodDays(p, kind);
+  const range =
+    first.month === last.month
+      ? first.day === last.day
+        ? `${first.day} ${shortMonth(first.month)}`
+        : `${first.day}–${last.day} ${shortMonth(first.month)}`
+      : `${first.day} ${shortMonth(first.month)}–${last.day} ${shortMonth(last.month)}`;
+  return `Week ${p.period} · ${range}`;
+}
+
+/** "month" or "week", for copy such as "3 birds left this week". */
+export const periodNoun = (kind: PeriodKind) => (kind === "MONTHLY" ? "month" : "week");
+
+/** Compact label for lists: "Mar", or "Wk 3". */
+export function periodShortLabel(p: ChallengePeriod, kinds: Kinds): string {
+  return kindAt(kinds, p.year) === "MONTHLY" ? shortMonth(p.period) : `Wk ${p.period}`;
+}
+
+/** Has `year`'s season begun (local midnight on 1 January)? Its period kind is fixed from then on. */
+export function seasonStarted(year: number, now: Date = new Date(), timeZone = DEFAULT_TIMEZONE): boolean {
+  return now.getTime() >= zonedMidnight(year, 1, 1, timeZone).getTime();
+}

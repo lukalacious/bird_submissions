@@ -126,6 +126,9 @@ app does. Anything he decides differently is a setting in **Admin → Settings**
 
 9. **Things v2 does differently from the old app.** Jokers are spent automatically at month-end; there is no "use a joker" button (admins can still eliminate, reinstate and adjust jokers by hand). Levels (Fledgling, Birder, Twitcher) are gone. A bird counts once per season; the monthly and never reset options are gone. The check-in opens on the 20th. OK? *(Yes.)*
 
+10. **Weekly periods from 2027 (decided by Luke, 28 Nov; tell Dale).** 7 birds a week, Monday to Sunday (SAST). The first and last weeks are short and need one bird per day (3 for Fri 1 – Sun 3 Jan, 5 for Mon 27 – Fri 31 Dec). 24 hours' grace after a week closes. The same rule runs every week: each missing bird costs a joker from an earlier week; "empty months in a row" becomes "empty weeks in a row". Family jokers are counted per week; the check-in stays monthly. The mode is fixed once the season starts.
+11. **A stricter joker system for 2027.** Five options, each replayed on 2026, are in the joker review report. Pick one with Luke; the recommendation is option D (sets of five per family, a bank cap of 15, an empty period eliminates).
+
 - [ ] Sent to Dale
 - [ ] His answers given to Claude
 
@@ -163,6 +166,11 @@ app does. Anything he decides differently is a setting in **Admin → Settings**
 ---
 
 ## F. Cutover runbook (29 Dec – 3 Jan)
+
+- [ ] **Before 1 Jan: set up the 2027 season.** Admin → Settings: season year 2027 → **Save**, then
+  **Weekly**, birds per week 7, needed per week 7, grace 24 hours, empty weeks in a row (Dale's
+  number) → **Save**. This can't change after midnight on 1 Jan. December 2026 still closes as a
+  month with its own numbers.
 
 **Prepared (10 Nov):** v1 now has a read-only switch. Setting `READ_ONLY=1`
 on the **bird-submissions** project and redeploying shows the banner, refuses

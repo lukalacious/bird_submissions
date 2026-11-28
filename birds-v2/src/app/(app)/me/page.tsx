@@ -3,16 +3,14 @@ import { Suspense } from "react";
 import { signIn, signOut } from "@/auth";
 import { db } from "@/lib/db";
 import { requirePlayer } from "@/lib/dal";
-import { getChallengeMonth } from "@/lib/challenge-time";
+import { getChallengeMonth, periodLabel } from "@/lib/challenge-time";
 import { getJokerLedger } from "@/lib/ledger";
-import { getSettings } from "@/lib/settings";
+import { getSeasonKinds, getSettings } from "@/lib/settings";
 import { NotificationsToggle } from "@/components/notifications-toggle";
 import { AvatarUpload } from "@/components/avatar-upload";
 import { getRegions } from "@/lib/checklist";
 import { ProfileForm } from "./profile-form";
 
-const MONTH = new Intl.DateTimeFormat("en-ZA", { month: "long", timeZone: "UTC" });
-const monthName = (year: number, m: number) => MONTH.format(new Date(Date.UTC(year, m - 1, 15)));
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 export const metadata = { title: "Me" };
@@ -132,7 +130,8 @@ async function Profile() {
 async function Ledger({ userId }: { userId: string }) {
   const settings = await getSettings();
   const { year } = getChallengeMonth(new Date(), settings.timezone);
-  const { ledger, earned, used } = await getJokerLedger(userId, year);
+  const [{ ledger, earned, used }, kindOf] = await Promise.all([getJokerLedger(userId, year), getSeasonKinds()]);
+  const label = (period: number) => periodLabel({ year, period }, kindOf);
 
   return (
     <section aria-labelledby="ledger-heading" className="space-y-3">
@@ -148,9 +147,9 @@ async function Ledger({ userId }: { userId: string }) {
       ) : (
         <ul className="divide-y divide-rule rounded-2xl border border-rule bg-paper-raised">
           {ledger.map((m) => (
-            <li key={m.month} className="space-y-1 px-4 py-3">
+            <li key={m.period} className="space-y-1 px-4 py-3">
               <p className="flex justify-between font-semibold">
-                {monthName(year, m.month)}
+                {label(m.period)}
                 <span className="text-lilac">+{fmt(m.groupJokers + m.bonusJokers)}</span>
               </p>
               <p className="text-sm text-ink-soft">
@@ -160,8 +159,8 @@ async function Ledger({ userId }: { userId: string }) {
               </p>
               {m.coveredBy.length > 0 && (
                 <p className="text-sm">
-                  Short this month: covered with{" "}
-                  {m.coveredBy.map((c) => `${fmt(c.amount)} from ${monthName(year, c.fromMonth)}`).join(" and ")}.
+                  Short here: covered with{" "}
+                  {m.coveredBy.map((c) => `${fmt(c.amount)} from ${label(c.fromPeriod)}`).join(" and ")}.
                 </p>
               )}
             </li>

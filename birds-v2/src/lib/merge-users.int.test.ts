@@ -36,7 +36,7 @@ describe("executeMerge", () => {
     const source = await makeUser("source");
     const target = await makeUser("target");
     const sub = (userId: string, b: (typeof birds)[number], month: number) => ({
-      userId, birdId: b.id, speciesId: b.speciesId, regionId: b.regionId, year: 2099, month,
+      userId, birdId: b.id, speciesId: b.speciesId, regionId: b.regionId, year: 2099, month, period: month,
     });
 
     await db.submission.createMany({
@@ -50,8 +50,8 @@ describe("executeMerge", () => {
     });
     await db.userJoker.createMany({
       data: [
-        { userId: source.id, year: 2099, month: 5, bonusJokers: 3, totalJokers: 3, usedJokers: 1 },
-        { userId: target.id, year: 2099, month: 5, bonusJokers: 2, totalJokers: 2, usedJokers: 0 },
+        { userId: source.id, year: 2099, period: 5, bonusJokers: 3, totalJokers: 3, usedJokers: 1 },
+        { userId: target.id, year: 2099, period: 5, bonusJokers: 2, totalJokers: 2, usedJokers: 0 },
       ],
     });
 
@@ -73,7 +73,7 @@ describe("executeMerge", () => {
     const checkIn = await db.monthlyCheckIn.findMany({ where: { userId: target.id } });
     expect(checkIn.map((c) => c.liferCount)).toEqual([1]);
     const joker = await db.userJoker.findUniqueOrThrow({
-      where: { userId_year_month: { userId: target.id, year: 2099, month: 5 } },
+      where: { userId_year_period: { userId: target.id, year: 2099, period: 5 } },
     });
     expect(joker.bonusJokers).toBe(3);
     expect(joker.usedJokers).toBe(1);

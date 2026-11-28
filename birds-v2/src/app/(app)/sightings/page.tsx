@@ -7,12 +7,12 @@ import { PhotoWall } from "@/components/photo-wall";
 import { SpeciesList } from "@/components/species-list";
 import { TimeAgo } from "@/components/time-ago";
 import { requirePlayer } from "@/lib/dal";
-import { getChallengeMonth } from "@/lib/challenge-time";
+import { getChallengeMonth, periodShortLabel } from "@/lib/challenge-time";
 import { getRegions } from "@/lib/checklist";
 import { previewNames } from "@/lib/outings";
 import { neighbours, parsePeriod, periodParam, type Period } from "@/lib/period";
 import { getClubJokers, getFeed, getGallery, getLeaderboard, getSpeciesSeen } from "@/lib/sightings";
-import { getSettings } from "@/lib/settings";
+import { getSeasonKinds, getSettings } from "@/lib/settings";
 
 export const metadata = { title: "Sightings" };
 
@@ -28,8 +28,7 @@ type Tab = (typeof TABS)[number]["key"];
 const ALIASES: Record<string, Tab> = { feed: "latest", leaderboard: "table" };
 
 const MONTH = new Intl.DateTimeFormat("en-ZA", { month: "long", timeZone: "UTC" });
-const MONTH_SHORT = new Intl.DateTimeFormat("en-ZA", { month: "short", timeZone: "UTC" });
-const monthName = (month: number, fmt = MONTH) => fmt.format(new Date(Date.UTC(2026, month - 1, 15)));
+const monthName = (month: number) => MONTH.format(new Date(Date.UTC(2026, month - 1, 15)));
 const periodLabel = (p: Period) => (p.kind === "season" ? `the ${p.year} season` : `${monthName(p.month)} ${p.year}`);
 const jokers = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
@@ -191,7 +190,7 @@ async function ClubJokers({ searchParams }: Search) {
   const me = await requirePlayer();
   const [{ m }, current] = await Promise.all([searchParams, currentMonth()]);
   const season: Period = { kind: "season", year: parsePeriod(m, current).year };
-  const rows = await getClubJokers(season.year);
+  const [rows, kindOf] = await Promise.all([getClubJokers(season.year), getSeasonKinds()]);
 
   return (
     <div className="space-y-4">
@@ -220,9 +219,9 @@ async function ClubJokers({ searchParams }: Search) {
                   </span>
                 </summary>
                 <ul className="space-y-2 px-4 pb-3 text-sm">
-                  {r.months.map((mo) => (
-                    <li key={mo.month}>
-                      <span className="font-semibold">{monthName(mo.month, MONTH_SHORT)}</span>{" "}
+                  {r.periods.map((mo) => (
+                    <li key={mo.period}>
+                      <span className="font-semibold">{periodShortLabel({ year: season.year, period: mo.period }, kindOf)}</span>{" "}
                       {jokers(mo.fromFamilies)} from families
                       {mo.bonus !== 0 && `, ${mo.bonus > 0 ? "+" : "−"}${jokers(Math.abs(mo.bonus))} bonus`}
                       {mo.used > 0 && `, ${jokers(mo.used)} used`}

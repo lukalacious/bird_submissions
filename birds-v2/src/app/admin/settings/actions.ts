@@ -4,37 +4,61 @@ import { updateTag } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/dal";
-import { SETTINGS_TAG } from "@/lib/settings";
+import { seasonStarted } from "@/lib/challenge-time";
+import { getSeason, getSettings, SETTINGS_TAG } from "@/lib/settings";
 import type { ActionResult } from "@/app/(app)/twitch/actions";
 
 const SettingsInput = z.object({
   currentYear: z.coerce.number().int().min(2026).max(2100),
+  // absent when the season has started and the choice is shown locked
+  periodKind: z.enum(["MONTHLY", "WEEKLY"]).optional(),
   maxBirdsPerPeriod: z.coerce.number().int().min(1).max(31),
   eliminationThreshold: z.coerce.number().int().min(0).max(31),
   graceHours: z.coerce.number().int().min(0).max(168),
   checkInDeadlineDay: z.coerce.number().int().min(1).max(28),
   // unchecked checkboxes are simply absent from the form data
   poolFractionalJokers: z.literal("yes").optional(),
-  maxEmptyMonths: z.union([z.literal(""), z.coerce.number().int().min(1).max(12)]),
+  maxEmptyPeriods: z.union([z.literal(""), z.coerce.number().int().min(1).max(53)]),
   rules: z.string().max(5000).optional(),
 });
 
+/**
+ * Saves the game settings and the current season's setup (monthly or weekly,
+ * birds per period, birds needed). The season's period kind can't change once
+ * it has started: every bird, joker and spend is keyed by its period.
+ */
 export async function saveSettings(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
   await requireAdmin();
   const parsed = SettingsInput.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { ok: false, error: "Check the highlighted values: " + parsed.error.issues.map((i) => i.path.join(".")).join(", ") };
   const s = parsed.data;
+  if (s.eliminationThreshold > s.maxBirdsPerPeriod) {
+    return { ok: false, error: "Birds needed to stay in can't be more than the birds allowed per period." };
+  }
+
+  const { timezone } = await getSettings();
+  const season = await getSeason(s.currentYear);
+  const kind = s.periodKind ?? season.periodKind;
+  if (kind !== season.periodKind && seasonStarted(s.currentYear, new Date(), timezone)) {
+    return {
+      ok: false,
+      error: `The ${s.currentYear} season has started, so it stays ${season.periodKind === "MONTHLY" ? "monthly" : "weekly"}. Change it for next season instead.`,
+    };
+  }
+
   const data = {
     currentYear: s.currentYear,
-    maxBirdsPerPeriod: s.maxBirdsPerPeriod,
-    eliminationThreshold: s.eliminationThreshold,
     graceHours: s.graceHours,
     checkInDeadlineDay: s.checkInDeadlineDay,
     poolFractionalJokers: s.poolFractionalJokers === "yes",
-    maxEmptyMonths: s.maxEmptyMonths === "" ? null : s.maxEmptyMonths,
+    maxEmptyPeriods: s.maxEmptyPeriods === "" ? null : s.maxEmptyPeriods,
     rules: s.rules || null,
   };
-  await db.settings.upsert({ where: { id: "default" }, create: { id: "default", ...data }, update: data });
+  const seasonData = { periodKind: kind, maxBirdsPerPeriod: s.maxBirdsPerPeriod, eliminationThreshold: s.eliminationThreshold };
+  await db.$transaction([
+    db.settings.upsert({ where: { id: "default" }, create: { id: "default", ...data }, update: data }),
+    db.season.upsert({ where: { year: s.currentYear }, create: { year: s.currentYear, ...seasonData }, update: seasonData }),
+  ]);
   updateTag(SETTINGS_TAG);
-  return { ok: true, message: "Settings saved." };
+  return { ok: true, message: `Settings saved. ${s.currentYear} is ${kind === "MONTHLY" ? "monthly" : "weekly"}, ${s.maxBirdsPerPeriod} birds a ${kind === "MONTHLY" ? "month" : "week"}.` };
 }

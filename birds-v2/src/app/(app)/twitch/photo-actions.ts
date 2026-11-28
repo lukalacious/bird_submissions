@@ -7,6 +7,7 @@ import { requirePlayer } from "@/lib/dal";
 import { recalculateBonusJokers } from "@/lib/bonus-db";
 import { goldenPhotoMonthFor } from "@/lib/checklist";
 import { isOwnPhotoUrl } from "@/lib/photos";
+import { getSeasonKinds } from "@/lib/settings";
 import { feedTag } from "@/lib/tags";
 import type { ActionResult } from "./actions";
 
@@ -38,12 +39,13 @@ export async function attachPhoto(input: z.input<typeof AttachInput>): Promise<A
   if (!month) return { ok: false, error: "Photos are for this month's golden birds only." };
 
   const data = { url, width, height, takenAt: takenAt ? new Date(takenAt) : null, ...month, status: "PENDING" as const, reviewedAt: null, reviewedById: null };
+  const kinds = await getSeasonKinds();
   const bonus = await db.$transaction(async (tx) => {
     await tx.photo.upsert({ where: { submissionId }, create: { submissionId, userId: user.id, ...data }, update: data });
     if (sub.photo && (sub.photo.year !== month.year || sub.photo.month !== month.month)) {
-      await recalculateBonusJokers(tx, user.id, sub.photo);
+      await recalculateBonusJokers(tx, user.id, sub.photo, kinds);
     }
-    return recalculateBonusJokers(tx, user.id, month);
+    return recalculateBonusJokers(tx, user.id, month, kinds);
   });
   updateTag(feedTag);
   return { ok: true, message: `Golden bird proven. Your bonus this month is ${bonus} joker${bonus === 1 ? "" : "s"}.` };
@@ -56,9 +58,10 @@ export async function removePhoto(input: z.input<typeof RemoveInput>): Promise<A
   const { submissionId } = RemoveInput.parse(input);
   const photo = await db.photo.findFirst({ where: { submissionId, userId: user.id } });
   if (!photo) return { ok: false, error: "No photo to remove." };
+  const kinds = await getSeasonKinds();
   await db.$transaction(async (tx) => {
     await tx.photo.delete({ where: { id: photo.id } });
-    await recalculateBonusJokers(tx, user.id, photo);
+    await recalculateBonusJokers(tx, user.id, photo, kinds);
   });
   updateTag(feedTag);
   return { ok: true, message: "Photo removed. That golden bird no longer counts for your bonus." };

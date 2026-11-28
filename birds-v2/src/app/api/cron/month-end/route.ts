@@ -1,15 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isAuthorizedCron } from "@/lib/cron-auth";
-import { closeMonth, monthDueForClose } from "@/lib/month-end";
+import { closePeriod, periodDueForClose } from "@/lib/month-end";
 
 /**
- * Daily. Closes last month once its grace window has passed: covers
- * shortfalls with jokers or eliminates. Safe to run any number of times.
+ * Daily. Closes the last period (month or week) once its grace window has
+ * passed: covers shortfalls with jokers or eliminates. Safe to run any number
+ * of times. The path keeps its monthly-era name so the Vercel cron is unchanged.
  */
 export async function GET(request: NextRequest) {
   if (!isAuthorizedCron(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const month = await monthDueForClose();
-  if (!month) return NextResponse.json({ ran: false, reason: "No month due" });
-  const summary = await closeMonth(month);
+  const due = await periodDueForClose();
+  if (!due) return NextResponse.json({ ran: false, reason: "No period due" });
+  const summary = await closePeriod(due.period, due.kinds);
   return NextResponse.json({ ran: Boolean(summary), summary });
 }
