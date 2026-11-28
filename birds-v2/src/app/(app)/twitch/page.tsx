@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { db } from "@/lib/db";
 import { requirePlayer } from "@/lib/dal";
 import { getChallengeMonth, kindAt, openMonths, openPeriods, periodEnd, periodLabel, periodNoun } from "@/lib/challenge-time";
 import { getGoldenSpecies, getPlayerSeason, getRegionBirds, getRegions } from "@/lib/checklist";
@@ -18,15 +17,15 @@ const DEADLINE = new Intl.DateTimeFormat("en-ZA", {
   timeZone: "Africa/Johannesburg",
 });
 
-export default function TwitchPage({ searchParams }: PageProps<"/twitch">) {
+export default function TwitchPage() {
   return (
     <Suspense fallback={<ChecklistSkeleton />}>
-      <TwitchData searchParams={searchParams} />
+      <TwitchData />
     </Suspense>
   );
 }
 
-async function TwitchData({ searchParams }: Pick<PageProps<"/twitch">, "searchParams">) {
+async function TwitchData() {
   await connection();
   const user = await requirePlayer();
   const { settings, kindOf } = await getCalendar();
@@ -36,18 +35,20 @@ async function TwitchData({ searchParams }: Pick<PageProps<"/twitch">, "searchPa
   const goldenMonths = openMonths({ now, graceHours: settings.graceHours, timeZone: settings.timezone });
   const current = periods[0];
 
-  const [{ region: regionParam }, regions, me] = await Promise.all([
-    searchParams,
-    getRegions(),
-    db.user.findUnique({ where: { id: user.id }, select: { defaultRegionId: true } }),
-  ]);
-  // Country agnostic: everyone twitches from the one world list. The regional
-  // fallback only applies to a database the world list hasn't been loaded into.
-  const region =
-    regions.find((r) => r.name === WORLD_REGION.name) ??
-    regions.find((r) => r.name === regionParam) ??
-    regions.find((r) => r.id === me?.defaultRegionId) ??
-    regions[0];
+  // One bird list for everyone: the eBird world list. There is no regional
+  // fallback: showing an old regional list here looks like a short world list.
+  const region = (await getRegions()).find((r) => r.name === WORLD_REGION.name);
+  if (!region) {
+    return (
+      <div className="space-y-3">
+        <h1 className="text-3xl font-semibold">Twitch</h1>
+        <p role="alert" className="max-w-prose rounded-xl border-2 border-alarm p-4">
+          The world bird list hasn&apos;t been loaded into this site yet, so there is nothing to twitch from. An admin needs to run the
+          bird import. Try again in a few minutes.
+        </p>
+      </div>
+    );
+  }
 
   const [birds, goldenLists, season, ...rules] = await Promise.all([
     getRegionBirds(region.id),
