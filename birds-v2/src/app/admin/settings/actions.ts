@@ -4,7 +4,8 @@ import { updateTag } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/dal";
-import { getSeason, getSettings, isSeasonKindLocked, SETTINGS_TAG } from "@/lib/settings";
+import { isSeasonKindLocked } from "@/lib/challenge-time";
+import { getSeason, getSettings, SETTINGS_TAG } from "@/lib/settings";
 import type { ActionResult } from "@/app/(app)/twitch/actions";
 
 const SettingsInput = z.object({
@@ -27,9 +28,9 @@ const SettingsInput = z.object({
  *
  * Changing the season year only switches seasons: the numbers on screen
  * belong to the season that was showing, so nothing else is saved until the
- * other season's own values have loaded. A season's period kind can't change
- * once it has started and has birds: every bird, joker and spend is keyed by
- * its period.
+ * other season's own values have loaded. A season's period kind locks at the
+ * end of its first week (see seasonKindLocksAt): every bird, joker and spend
+ * is keyed by its period.
  */
 export async function saveSettings(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
   await requireAdmin();
@@ -49,10 +50,10 @@ export async function saveSettings(_prev: ActionResult | null, formData: FormDat
 
   const season = await getSeason(s.currentYear);
   const kind = s.periodKind ?? season.periodKind;
-  if (kind !== season.periodKind && (await isSeasonKindLocked(s.currentYear))) {
+  if (kind !== season.periodKind && isSeasonKindLocked(s.currentYear, new Date(), saved.timezone)) {
     return {
       ok: false,
-      error: `The ${s.currentYear} season has started and has birds logged, so it stays ${season.periodKind === "MONTHLY" ? "monthly" : "weekly"}. Change it for next season instead.`,
+      error: `The ${s.currentYear} season's first week is over, so it stays ${season.periodKind === "MONTHLY" ? "monthly" : "weekly"}. Change it for next season instead.`,
     };
   }
 

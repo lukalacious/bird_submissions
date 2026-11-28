@@ -324,7 +324,22 @@ export function periodShortLabel(p: ChallengePeriod, kinds: Kinds): string {
   return kindAt(kinds, p.year) === "MONTHLY" ? shortMonth(p.period) : `Wk ${p.period}`;
 }
 
-/** Has `year`'s season begun (local midnight on 1 January)? Its period kind is fixed from then on. */
+/** Has `year`'s season begun (local midnight on 1 January)? */
 export function seasonStarted(year: number, now: Date = new Date(), timeZone = DEFAULT_TIMEZONE): boolean {
   return now.getTime() >= zonedMidnight(year, 1, 1, timeZone).getTime();
+}
+
+/**
+ * When a season's monthly/weekly choice locks: the end of its first week
+ * (midnight after the first Sunday; 2027: Monday 4 Jan 00:00 SAST). Until
+ * then admins can still switch. Nothing has to move when they do: every
+ * bird logged by then counts as period 1 either way (week 1 and January both
+ * start on 1 January), and no period can close before week 1 ends.
+ */
+export function seasonKindLocksAt(year: number, timeZone = DEFAULT_TIMEZONE): Date {
+  return periodEnd({ year, period: 1 }, "WEEKLY", timeZone);
+}
+
+export function isSeasonKindLocked(year: number, now: Date = new Date(), timeZone = DEFAULT_TIMEZONE): boolean {
+  return now.getTime() >= seasonKindLocksAt(year, timeZone).getTime();
 }
