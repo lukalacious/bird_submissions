@@ -1,0 +1,290 @@
+{
+  "Accipiter atricapillus": {
+    "world": "Astur atricapillus",
+    "why": "genus move: same epithet and English name"
+  },
+  "Accipiter badius": {
+    "world": "Tachyspiza badia",
+    "why": "same Avibase taxon concept"
+  },
+  "Accipiter brevipes": {
+    "world": "Tachyspiza brevipes",
+    "why": "same Avibase taxon concept"
+  },
+  "Accipiter cooperii": {
+    "world": "Astur cooperii",
+    "why": "same Avibase taxon concept"
+  },
+  "Accipiter melanoleucus": {
+    "world": "Astur melanoleucus",
+    "why": "same Avibase taxon concept"
+  },
+  "Accipiter minullus": {
+    "world": "Tachyspiza minulla",
+    "why": "same Avibase taxon concept"
+  },
+  "Alopecoenas stairi": {
+    "world": "Pampusana stairi",
+    "why": "genus move: same epithet and English name"
+  },
+  "Amaurornis marginalis": {
+    "world": "Aenigmatolimnas marginalis",
+    "why": "same Avibase taxon concept"
+  },
+  "Anthodiaeta pallidigaster": {
+    "world": "Hedydipna pallidigaster",
+    "why": "genus move: same epithet and English name"
+  },
+  "Anthropoides virgo": {
+    "world": "Grus virgo",
+    "why": "same Avibase taxon concept"
+  },
+  "Ardeotis heuglinii": {
+    "world": "Neotis heuglinii",
+    "why": "genus move: same epithet and English name"
+  },
+  "Basileuterus lachrymosus": {
+    "world": "Euthlypis lachrymosa",
+    "why": "same Avibase taxon concept"
+  },
+  "Bubo lacteus": {
+    "world": "Ketupa lactea",
+    "why": "same Avibase taxon concept"
+  },
+  "Buphagus erythrorynchus": {
+    "world": "Buphagus erythroryncha",
+    "why": "same Avibase taxon concept"
+  },
+  "Charadrius alexandrinus": {
+    "world": "Anarhynchus alexandrinus",
+    "why": "same Avibase taxon concept"
+  },
+  "Charadrius asiaticus": {
+    "world": "Anarhynchus asiaticus",
+    "why": "same Avibase taxon concept"
+  },
+  "Charadrius dubius": {
+    "world": "Thinornis dubius",
+    "why": "same Avibase taxon concept"
+  },
+  "Charadrius forbesi": {
+    "world": "Thinornis forbesi",
+    "why": "same Avibase taxon concept"
+  },
+  "Charadrius leschenaultii": {
+    "world": "Anarhynchus leschenaultii",
+    "why": "same Avibase taxon concept"
+  },
+  "Charadrius marginatus": {
+    "world": "Anarhynchus marginatus",
+    "why": "same Avibase taxon concept"
+  },
+  "Charadrius mongolus": {
+    "world": "Anarhynchus mongolus",
+    "why": "same Avibase taxon concept"
+  },
+  "Charadrius pallidus": {
+    "world": "Anarhynchus pallidus",
+    "why": "same Avibase taxon concept"
+  },
+  "Charadrius pecuarius": {
+    "world": "Anarhynchus pecuarius",
+    "why": "same Avibase taxon concept"
+  },
+  "Charadrius tricollaris": {
+    "world": "Thinornis tricollaris",
+    "why": "same Avibase taxon concept"
+  },
+  "Chlorostilbon maugaeus": {
+    "world": "Riccordia maugaeus",
+    "why": "genus move: same epithet and English name"
+  },
+  "Columba larvata": {
+    "world": "Aplopelia larvata",
+    "why": "same Avibase taxon concept"
+  },
+  "Crex egregia": {
+    "world": "Crecopsis egregia",
+    "why": "same Avibase taxon concept"
+  },
+  "Criniferoides leucogaster": {
+    "world": "Crinifer leucogaster",
+    "why": "same Avibase taxon concept"
+  },
+  "Dryobates arizonae": {
+    "world": "Leuconotopicus arizonae",
+    "why": "genus move: same epithet and English name"
+  },
+  "Dryobates borealis": {
+    "world": "Leuconotopicus borealis",
+    "why": "genus move: same epithet and English name"
+  },
+  "Dryobates villosus": {
+    "world": "Leuconotopicus villosus",
+    "why": "genus move: same epithet and English name"
+  },
+  "Dyaphorophyia jamesoni": {
+    "world": "Platysteira jamesoni",
+    "why": "same Avibase taxon concept"
+  },
+  "Emberiza bruniceps": {
+    "world": "Melophus bruniceps",
+    "why": "genus move: same epithet and English name"
+  },
+  "Emberiza cabanisi": {
+    "world": "Fringillaria cabanisi",
+    "why": "genus move: same epithet and English name"
+  },
+  "Emberiza capensis": {
+    "world": "Fringillaria capensis",
+    "why": "genus move: same epithet and English name"
+  },
+  "Emberiza chrysophrys": {
+    "world": "Schoeniclus chrysophrys",
+    "why": "genus move: same epithet and English name"
+  },
+  "Emberiza goslingi": {
+    "world": "Fringillaria goslingi",
+    "why": "genus move: same epithet and English name"
+  },
+  "Emberiza impetuani": {
+    "world": "Fringillaria impetuani",
+    "why": "genus move: same epithet and English name"
+  },
+  "Emberiza sahari": {
+    "world": "Fringillaria sahari",
+    "why": "genus move: same epithet and English name"
+  },
+  "Emberiza schoeniclus": {
+    "world": "Schoeniclus schoeniclus",
+    "why": "genus move: same epithet and English name"
+  },
+  "Emberiza variabilis": {
+    "world": "Schoeniclus variabilis",
+    "why": "genus move: same epithet and English name"
+  },
+  "Estrilda charmosyna": {
+    "world": "Brunhilda charmosyna",
+    "why": "genus move: same epithet and English name"
+  },
+  "Garrulax pectoralis": {
+    "world": "Pterorhinus pectoralis",
+    "why": "genus move: same epithet and English name"
+  },
+  "Haliaeetus vocifer": {
+    "world": "Icthyophaga vocifer",
+    "why": "same Avibase taxon concept"
+  },
+  "Hapalocrex flaviventer": {
+    "world": "Laterallus flaviventer",
+    "why": "genus move: same epithet and English name"
+  },
+  "Ixobrychus minutus": {
+    "world": "Botaurus minutus",
+    "why": "same Avibase taxon concept"
+  },
+  "Ixobrychus sturmii": {
+    "world": "Botaurus sturmii",
+    "why": "same Avibase taxon concept"
+  },
+  "Lanius corvinus": {
+    "world": "Corvinella corvina",
+    "why": "same Avibase taxon concept"
+  },
+  "Lanius melanoleucus": {
+    "world": "Urolestes melanoleucus",
+    "why": "same Avibase taxon concept"
+  },
+  "Locustella ochotensis": {
+    "world": "Helopsaltes ochotensis",
+    "why": "genus move: same epithet and English name"
+  },
+  "Mirafra collaris": {
+    "world": "Amirafra collaris",
+    "why": "same Avibase taxon concept"
+  },
+  "Mirafra gilletti": {
+    "world": "Calendulauda gilletti",
+    "why": "genus move: same epithet and English name"
+  },
+  "Mirafra hypermetra": {
+    "world": "Corypha hypermetra",
+    "why": "genus move: same epithet and English name"
+  },
+  "Mirafra rufocinnamomea": {
+    "world": "Amirafra rufocinnamomea",
+    "why": "same Avibase taxon concept"
+  },
+  "Musophaga rossae": {
+    "world": "Tauraco rossae",
+    "why": "same Avibase taxon concept"
+  },
+  "Odontospiza griseicapilla": {
+    "world": "Spermestes griseicapilla",
+    "why": "genus move: same epithet and English name"
+  },
+  "Parus fringillinus": {
+    "world": "Melaniparus fringillinus",
+    "why": "genus move: same epithet and English name"
+  },
+  "Phoeniculus castaneiceps": {
+    "world": "Rhinopomastus castaneiceps",
+    "why": "same Avibase taxon concept"
+  },
+  "Picoides albolarvatus": {
+    "world": "Leuconotopicus albolarvatus",
+    "why": "genus move: same epithet and English name"
+  },
+  "Platysteira castanea": {
+    "world": "Dyaphorophyia castanea",
+    "why": "same Avibase taxon concept"
+  },
+  "Platysteira hormophora": {
+    "world": "Dyaphorophyia hormophora",
+    "why": "same Avibase taxon concept"
+  },
+  "Platysteira tonsa": {
+    "world": "Dyaphorophyia tonsa",
+    "why": "same Avibase taxon concept"
+  },
+  "Ploceus superciliosus": {
+    "world": "Pachyphantes superciliosus",
+    "why": "same Avibase taxon concept"
+  },
+  "Poeoptera femoralis": {
+    "world": "Arizelopsar femoralis",
+    "why": "genus move: same epithet and English name"
+  },
+  "Pogornornis melanopterus": {
+    "world": "Pogonornis melanopterus",
+    "why": "genus move: same epithet and English name"
+  },
+  "Porphyrio martinicus": {
+    "world": "Porphyrio martinica",
+    "why": "same Avibase taxon concept"
+  },
+  "Rhinoptilus africanus": {
+    "world": "Smutsornis africanus",
+    "why": "same Avibase taxon concept"
+  },
+  "Streptopelia chinensis": {
+    "world": "Spilopelia chinensis",
+    "why": "genus move: same epithet and English name"
+  },
+  "Sylvia boehmi": {
+    "world": "Curruca boehmi",
+    "why": "genus move: same epithet and English name"
+  },
+  "Troglodytes hiemalis": {
+    "world": "Nannus hiemalis",
+    "why": "genus move: same epithet and English name"
+  },
+  "Troglodytes pacificus": {
+    "world": "Nannus pacificus",
+    "why": "genus move: same epithet and English name"
+  },
+  "Troglodytes troglodytes": {
+    "world": "Nannus troglodytes",
+    "why": "genus move: same epithet and English name"
+  }
+}

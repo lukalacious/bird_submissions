@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { alphabeticalName, parseCsv, parseWorldList } from "./world-list";
+import { alphabeticalName, parseCsv, parseSynonyms, parseWorldList } from "./world-list";
 
 describe("alphabeticalName", () => {
   it("files a bird under the last word of its name", () => {
@@ -42,5 +42,26 @@ describe("parseWorldList", () => {
     expect(new Set(list.map((s) => s.scientificName)).size).toBe(list.length);
     expect(new Set(list.map((s) => s.commonName)).size).toBe(list.length);
     expect(list.filter((s) => s.commonName.endsWith("Ostrich")).map((s) => s.commonName)).toEqual(["Common Ostrich", "Somali Ostrich"]);
+  });
+});
+
+describe("parseSynonyms", () => {
+  const world = new Set(["Fringillaria capensis", "Ketupa lactea"]);
+
+  it("maps old regional names to World names", () => {
+    const json = JSON.stringify({ "Emberiza capensis": { world: "Fringillaria capensis", why: "genus move" } });
+    expect(parseSynonyms(json, world)).toEqual(new Map([["Emberiza capensis", "Fringillaria capensis"]]));
+  });
+
+  it("refuses a target that isn't on the World list, or mapping a World name away", () => {
+    expect(() => parseSynonyms(JSON.stringify({ "Bubo lacteus": { world: "Bubo lactea", why: "" } }), world)).toThrow(/not on the World list/);
+    expect(() => parseSynonyms(JSON.stringify({ "Ketupa lactea": { world: "Fringillaria capensis", why: "" } }), world)).toThrow(/can't be mapped/);
+  });
+
+  it("accepts the committed renames: every target on the World list, no two names merged into one", () => {
+    const list = parseWorldList(readFileSync("scripts/data/ebird-clements-2026-living.csv", "utf8"));
+    const map = parseSynonyms(readFileSync("scripts/data/world-synonyms.json", "utf8"), new Set(list.map((s) => s.scientificName)));
+    expect(map.get("Emberiza capensis")).toBe("Fringillaria capensis");
+    expect(new Set(map.values()).size).toBe(map.size);
   });
 });

@@ -122,7 +122,12 @@ export async function getPlayerSeason(userId: string, year: number) {
   return { birds, isEliminated: status?.isEliminated ?? false };
 }
 
-/** Every species once, by its world-list name (else its first regional name) — for admin pickers. */
+/**
+ * Every species once, by its world-list name — for the admin's golden-bird
+ * picker. Once the World list is loaded only its species are offered, so a
+ * golden bird always matches what players twitch (an old regional-only name
+ * never would). Before that, every species by its first regional name.
+ */
 export async function getAllSpecies() {
   "use cache";
   cacheTag(REFERENCE_TAG);
@@ -134,8 +139,10 @@ export async function getAllSpecies() {
       birds: { select: { displayName: true, alphabeticalName: true, region: { select: { name: true } } }, orderBy: { displayName: "asc" } },
     },
   });
+  const onWorld = (s: (typeof species)[number]) => s.birds.some((b) => b.region.name === WORLD_REGION.name);
+  const hasWorld = species.some(onWorld);
   return species
-    .filter((s) => s.birds.length > 0)
+    .filter((s) => s.birds.length > 0 && (!hasWorld || onWorld(s)))
     .map((s) => {
       const name = byWorldFirst(s.birds)[0];
       return { id: s.id, scientificName: s.scientificName, displayName: name.displayName, alphabeticalName: name.alphabeticalName };

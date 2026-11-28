@@ -79,3 +79,21 @@ export function parseWorldList(text: string): WorldSpecies[] {
       return { speciesCode, commonName, scientificName, family, taxonOrder: Number(taxonOrder) };
     });
 }
+
+/**
+ * Old regional scientific names that eBird now spells differently
+ * (scripts/data/world-synonyms.json), as regional name → World name. Only
+ * pure renames are listed, so merging them never changes what counts as one
+ * species. Refuses a file that maps onto a name not on the World list, or a
+ * World name that is itself mapped away.
+ */
+export function parseSynonyms(json: string, worldScientific: ReadonlySet<string>): Map<string, string> {
+  const raw = JSON.parse(json) as Record<string, { world: string; why: string }>;
+  const map = new Map<string, string>();
+  for (const [regional, { world }] of Object.entries(raw)) {
+    if (!worldScientific.has(world)) throw new Error(`Synonym target "${world}" (for "${regional}") is not on the World list`);
+    if (worldScientific.has(regional)) throw new Error(`"${regional}" is on the World list and can't be mapped to "${world}"`);
+    map.set(regional, world);
+  }
+  return map;
+}

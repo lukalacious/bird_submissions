@@ -11,6 +11,7 @@
  *   --group-mapping=scripts/data/hyphen-group-mapping.json
  *                                 # apply Dale's hyphen-group merge (pending ruling)
  *   --world-list=<csv>            # default scripts/data/ebird-clements-2026-living.csv
+ *   --world-synonyms=<json>       # default scripts/data/world-synonyms.json
  *   --allow-host=<neon endpoint id>   # required for any DB other than v2-staging
  *
  * Writes a Markdown report to scripts/reports/ and exits non-zero if the
@@ -23,7 +24,7 @@ import { PrismaClient, type Prisma } from "../src/generated/prisma/client";
 import { normalizeEmail } from "../src/lib/identity";
 import { computeGroupJokers } from "../src/lib/rules/jokers";
 import { checkInFromBreakdown, looseName, nameVariants } from "../src/lib/migration-helpers";
-import { WORLD_REGION, alphabeticalName, parseWorldList, worldBirdId, type WorldSpecies } from "../src/lib/world-list";
+import { WORLD_REGION, alphabeticalName, parseSynonyms, parseWorldList, worldBirdId, type WorldSpecies } from "../src/lib/world-list";
 
 const STAGING_ENDPOINT = "ep-restless-shadow-agg9bw5n";
 const BATCH = 500;
@@ -36,6 +37,7 @@ const value = (name: string) => flag(name)?.split("=").slice(1).join("=");
 const APPLY = Boolean(flag("apply"));
 const GROUP_MAPPING = value("group-mapping");
 const WORLD_LIST = value("world-list") ?? "scripts/data/ebird-clements-2026-living.csv";
+const WORLD_SYNONYMS = value("world-synonyms") ?? "scripts/data/world-synonyms.json";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");
@@ -116,15 +118,18 @@ async function readV1() {
  * Species → one canonical group. A species on the world list takes its eBird
  * family (group jokers count by family from 2027). A species only on the old
  * regional lists keeps the most common group across its regional listings.
+ * Regional names eBird has renamed are keyed by their World name (`canonical`),
+ * so the old and new names are one species.
  */
-function buildSpecies(birds: V1Bird[], groupOverride: Map<string, string>, world: WorldSpecies[]) {
+function buildSpecies(birds: V1Bird[], groupOverride: Map<string, string>, world: WorldSpecies[], canonical: (sci: string) => string) {
   const familyOf = new Map(world.map((w) => [w.scientificName, w.family]));
   const groupsBySpecies = new Map<string, Map<string, number>>();
   for (const b of birds) {
     const group = groupOverride.get(b.id) ?? b.groupName;
-    const counts = groupsBySpecies.get(b.scientificName) ?? new Map<string, number>();
+    const sci = canonical(b.scientificName);
+    const counts = groupsBySpecies.get(sci) ?? new Map<string, number>();
     if (group) counts.set(group, (counts.get(group) ?? 0) + 1);
-    groupsBySpecies.set(b.scientificName, counts);
+    groupsBySpecies.set(sci, counts);
   }
 
   const species = new Map<string, { id: string; scientificName: string; groupName: string | null }>();
@@ -170,9 +175,13 @@ async function main() {
     throw new Error(`v1 already has a region "${WORLD_REGION.name}"; the world list can't be added next to it.`);
   }
   log(`World list: ${world.length} species from \`${WORLD_LIST}\``);
+  const synonyms = parseSynonyms(readFileSync(WORLD_SYNONYMS, "utf8"), new Set(world.map((w) => w.scientificName)));
+  const canonical = (sci: string) => synonyms.get(sci) ?? sci;
+  const renamed = new Set(v1.birds.map((b) => b.scientificName).filter((s) => synonyms.has(s)));
+  log(`Renamed species: ${renamed.size} regional names merged into their World name (\`${WORLD_SYNONYMS}\`)`);
 
-  const species = buildSpecies(v1.birds, groupOverride, world);
-  const v1Scientific = new Set(v1.birds.map((b) => b.scientificName));
+  const species = buildSpecies(v1.birds, groupOverride, world, canonical);
+  const v1Scientific = new Set(v1.birds.map((b) => canonical(b.scientificName)));
   const worldBirds = world.map((w) => ({
     id: worldBirdId(w.speciesCode),
     speciesId: species.get(w.scientificName)!.id,
@@ -184,7 +193,7 @@ async function main() {
   const groupIdByName = new Map(groupNames.map((g, i) => [g, `gr_${i.toString(36).padStart(4, "0")}`]));
 
   const birdByKey = new Map(v1.birds.map((b) => [`${b.regionId}:${b.fullName}`, b]));
-  const speciesIdOf = (b: V1Bird) => species.get(b.scientificName)!.id;
+  const speciesIdOf = (b: V1Bird) => species.get(canonical(b.scientificName))!.id;
   // Admin-typed names vary in case, hyphens and "(alias)" notes — compare loosely
   const firstBirdByName = new Map<string, V1Bird>();
   for (const b of v1.birds) {
