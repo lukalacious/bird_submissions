@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/dal";
-import { getSeason, getSettings, isSeasonKindLocked } from "@/lib/settings";
-import { getChallengeMonth } from "@/lib/challenge-time";
+import { getSeason, getSettings } from "@/lib/settings";
+import { getChallengeMonth, isSeasonKindLocked, seasonKindLocksAt } from "@/lib/challenge-time";
 import { SettingsForm } from "./settings-form";
 
 export const metadata = { title: "Settings" };
@@ -23,7 +23,9 @@ async function Settings() {
   await requireAdmin();
   const s = await getSettings();
   const currentYear = s.currentYear ?? getChallengeMonth().year;
-  const [season, periodLocked] = await Promise.all([getSeason(currentYear), isSeasonKindLocked(currentYear)]);
+  const season = await getSeason(currentYear);
+  const periodLocked = isSeasonKindLocked(currentYear, new Date(), s.timezone);
+  const locksAt = seasonKindLocksAt(currentYear, s.timezone);
   return (
     <SettingsForm
       // a different season is a different form: its mode and numbers must not carry over
@@ -32,6 +34,10 @@ async function Settings() {
         currentYear,
         periodKind: season.periodKind,
         periodLocked,
+        // the last day it can still change: the season's first Sunday
+        locksOn: new Intl.DateTimeFormat("en-ZA", { weekday: "short", day: "numeric", month: "long", timeZone: s.timezone }).format(
+          new Date(locksAt.getTime() - 1)
+        ),
         maxBirdsPerPeriod: season.maxBirdsPerPeriod,
         eliminationThreshold: season.eliminationThreshold,
         graceHours: s.graceHours,

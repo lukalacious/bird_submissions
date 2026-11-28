@@ -126,7 +126,7 @@ app does. Anything he decides differently is a setting in **Admin → Settings**
 
 9. **Things v2 does differently from the old app.** Jokers are spent automatically at month-end; there is no "use a joker" button (admins can still eliminate, reinstate and adjust jokers by hand). Levels (Fledgling, Birder, Twitcher) are gone. A bird counts once per season; the monthly and never reset options are gone. The check-in opens on the 20th. OK? *(Yes.)*
 
-10. **Weekly periods from 2027 (decided by Luke, 28 Nov; tell Dale).** 7 birds a week, Monday to Sunday (SAST). The first and last weeks are short and need one bird per day (3 for Fri 1 – Sun 3 Jan, 5 for Mon 27 – Fri 31 Dec). 24 hours' grace after a week closes. The same rule runs every week: each missing bird costs a joker from an earlier week; "empty months in a row" becomes "empty weeks in a row". Family jokers are counted per week; the check-in stays monthly. The mode is fixed once the season has started and the first bird is logged.
+10. **Weekly periods from 2027 (decided by Luke, 28 Nov; tell Dale).** 7 birds a week, Monday to Sunday (SAST). The first and last weeks are short and need one bird per day (3 for Fri 1 – Sun 3 Jan, 5 for Mon 27 – Fri 31 Dec). 24 hours' grace after a week closes. The same rule runs every week: each missing bird costs a joker from an earlier week; "empty months in a row" becomes "empty weeks in a row". Family jokers are counted per week; the check-in stays monthly. The mode can change until the end of the first week (Sun 3 Jan 2027), then it is fixed.
 11. **A stricter joker system for 2027.** Five options, each replayed on 2026, are in the joker review report. Pick one with Luke; the recommendation is option D (sets of five per family, a bank cap of 15, an empty period eliminates).
 
 - [ ] Sent to Dale
@@ -175,8 +175,8 @@ app does. Anything he decides differently is a setting in **Admin → Settings**
      own numbers and needs it.
 - [ ] **On 3 Jan, once December has closed** (Admin → Standing shows week 1): set grace to **24 hours**.
   Week 1 ends Sunday 3 Jan, so it then closes on Tuesday 5 Jan.
-- Weekly/monthly can still be changed until the first 2027 bird is logged. After that it is fixed
-  for the season.
+- Weekly/monthly can still be changed until the end of 2027's first week (Sunday 3 Jan, 23:59
+  SAST). After that it is fixed for the season. Switching in week 1 moves no data.
 
 **Prepared (10 Nov):** v1 now has a read-only switch. Setting `READ_ONLY=1`
 on the **bird-submissions** project and redeploying shows the banner, refuses

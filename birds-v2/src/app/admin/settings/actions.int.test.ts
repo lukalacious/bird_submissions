@@ -62,19 +62,22 @@ describe("saveSettings", () => {
     expect(await db.season.findUniqueOrThrow({ where: { year: A } })).toMatchObject({ maxBirdsPerPeriod: 31 });
   }, 30_000);
 
-  it("lets a season that hasn't started change kind, then locks it once it has started and has a bird", async () => {
-    expect(await saveSettings(null, form({ currentYear: String(B), periodKind: "MONTHLY", maxBirdsPerPeriod: "31", eliminationThreshold: "30" }))).toMatchObject({ ok: true });
-    expect((await db.season.findUniqueOrThrow({ where: { year: B } })).periodKind).toBe("MONTHLY");
-
+  it("can switch during the first week, birds and all, then locks for the season", async () => {
+    // 2095 starts on a Saturday: week 1 is Sat 1 - Sun 2 Jan, locked from Mon 3 Jan 00:00 SAST
+    const at = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
     const email = `${tag}@example.test`;
     const user = await db.user.create({ data: { email, emailNormalized: email, identityCheckedAt: new Date() } });
     const bird = await db.bird.findFirstOrThrow({ select: { id: true, speciesId: true, regionId: true } });
     await db.submission.create({ data: { userId: user.id, birdId: bird.id, speciesId: bird.speciesId, regionId: bird.regionId, year: B, month: 1, period: 1 } });
 
-    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${B}-02-01T10:00:00Z`) });
-    const result = await saveSettings(null, form({ currentYear: String(B), periodKind: "WEEKLY", maxBirdsPerPeriod: "7", eliminationThreshold: "7" }));
+    at(`${B}-01-02T10:00:00Z`); // Sunday 2 Jan, a bird already logged
+    const inWeekOne = await saveSettings(null, form({ currentYear: String(B), periodKind: "MONTHLY", maxBirdsPerPeriod: "31", eliminationThreshold: "30" }));
+    at(`${B}-01-02T22:00:00Z`); // Monday 3 Jan 00:00 SAST
+    const afterWeekOne = await saveSettings(null, form({ currentYear: String(B), periodKind: "WEEKLY", maxBirdsPerPeriod: "7", eliminationThreshold: "7" }));
     vi.useRealTimers();
-    expect(result).toMatchObject({ ok: false, error: expect.stringContaining("stays monthly") });
+
+    expect(inWeekOne).toMatchObject({ ok: true });
+    expect(afterWeekOne).toMatchObject({ ok: false, error: expect.stringContaining("stays monthly") });
     expect((await db.season.findUniqueOrThrow({ where: { year: B } })).periodKind).toBe("MONTHLY");
   }, 30_000);
 });
