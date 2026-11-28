@@ -48,6 +48,7 @@ const NAME_OVERRIDES: Record<string, string> = {
 const LABEL_OVERRIDES: Record<string, string> = {
   south_africa: "South Africa",
   netherlands: "The Netherlands",
+  usa: "USA",
 };
 
 async function main() {

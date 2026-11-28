@@ -23,7 +23,7 @@ The 2027 rebuild of the Twitch bird-a-day challenge. Runs in parallel with v1
 | Area | Code | Notes |
 |---|---|---|
 | Today | `src/app/(app)/page.tsx` | tally, check-in card, jokers |
-| Twitch (checklist) | `src/app/(app)/twitch/` | search-first, tray in localStorage, `submitBirds` / `removeBird` |
+| Twitch (checklist) | `src/app/(app)/twitch/`, `src/lib/bird-search.ts`, `src/lib/world-list.ts` | one world list for everyone (eBird/Clements living species, loaded by the migration); search by common or scientific name; tray in localStorage, `submitBirds` / `removeBird` |
 | Photos | `src/components/photo-button.tsx`, `src/lib/upload-image.ts`, `src/app/api/upload/` | golden-bird proof only (`lib/rules/golden.ts`); canvas shrink → direct Blob upload. Profile pictures: `components/avatar-upload.tsx` |
 | Check-in (replaces Google Form) | `src/app/(app)/check-in/` | pre-filled from the player's data |
 | Sightings (was Flock) | `src/app/(app)/sightings/`, `src/lib/sightings.ts`, `src/lib/species-summary.ts` | Latest, Species, Table, Photos, Jokers; cached, one tab loaded at a time; `?m=2026-11` month or `?m=2026` season |

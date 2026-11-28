@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { openMonths, type ChallengeMonth } from "@/lib/challenge-time";
 import { SETTINGS_TAG, getSettings } from "@/lib/settings";
 import { goldenPhotoMonth } from "@/lib/rules/golden";
+import { WORLD_REGION } from "@/lib/world-list";
 
 /** Bird lists change only when an admin imports — cache for days. */
 export const REFERENCE_TAG = "reference";
@@ -23,6 +24,10 @@ export async function getRegions() {
   cacheLife("days");
   return db.region.findMany({ select: { id: true, name: true, label: true }, orderBy: { label: "asc" } });
 }
+
+/** Names on the world list win; the old regional lists only name past seasons' birds. */
+const byWorldFirst = <T extends { region: { name: string } }>(birds: T[]) =>
+  [...birds].sort((a, b) => Number(b.region.name === WORLD_REGION.name) - Number(a.region.name === WORLD_REGION.name));
 
 export async function getRegionBirds(regionId: string): Promise<ChecklistBird[]> {
   "use cache";
@@ -117,17 +122,24 @@ export async function getPlayerSeason(userId: string, year: number) {
   return { birds, isEliminated: status?.isEliminated ?? false };
 }
 
-/** Every species once, named by its first regional name — for admin pickers. */
+/** Every species once, by its world-list name (else its first regional name) — for admin pickers. */
 export async function getAllSpecies() {
   "use cache";
   cacheTag(REFERENCE_TAG);
   cacheLife("days");
   const species = await db.species.findMany({
-    select: { id: true, scientificName: true, birds: { select: { displayName: true, alphabeticalName: true }, take: 1, orderBy: { displayName: "asc" } } },
+    select: {
+      id: true,
+      scientificName: true,
+      birds: { select: { displayName: true, alphabeticalName: true, region: { select: { name: true } } }, orderBy: { displayName: "asc" } },
+    },
   });
   return species
     .filter((s) => s.birds.length > 0)
-    .map((s) => ({ id: s.id, scientificName: s.scientificName, displayName: s.birds[0].displayName, alphabeticalName: s.birds[0].alphabeticalName }))
+    .map((s) => {
+      const name = byWorldFirst(s.birds)[0];
+      return { id: s.id, scientificName: s.scientificName, displayName: name.displayName, alphabeticalName: name.alphabeticalName };
+    })
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
@@ -140,13 +152,13 @@ export interface GoldenBirdStatus {
 }
 
 /** A month's golden birds and how far one player has got with each. */
-export async function getGoldenBirdsFor(userId: string, month: ChallengeMonth, regionId: string | null): Promise<GoldenBirdStatus[]> {
+export async function getGoldenBirdsFor(userId: string, month: ChallengeMonth): Promise<GoldenBirdStatus[]> {
   const ids = await getGoldenSpecies(month);
   if (ids.length === 0) return [];
   const [species, mine] = await Promise.all([
     db.species.findMany({
       where: { id: { in: ids } },
-      select: { id: true, scientificName: true, birds: { select: { displayName: true, regionId: true }, orderBy: { displayName: "asc" } } },
+      select: { id: true, scientificName: true, birds: { select: { displayName: true, region: { select: { name: true } } }, orderBy: { displayName: "asc" } } },
     }),
     db.submission.findMany({
       where: { userId, year: month.year, speciesId: { in: ids } },
@@ -160,8 +172,7 @@ export async function getGoldenBirdsFor(userId: string, month: ChallengeMonth, r
       const proven = Boolean(sub?.photo && sub.photo.status !== "REJECTED");
       return {
         speciesId: sp.id,
-        // the name the player's own region uses, when it lists the species
-        name: (sp.birds.find((b) => b.regionId === regionId) ?? sp.birds[0])?.displayName ?? sp.scientificName,
+        name: byWorldFirst(sp.birds)[0]?.displayName ?? sp.scientificName,
         scientificName: sp.scientificName,
         state: proven ? ("proven" as const) : sub ? ("seen" as const) : ("unseen" as const),
       };

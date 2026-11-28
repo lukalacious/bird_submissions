@@ -36,3 +36,35 @@ describe("searchBirds", () => {
     expect(names("  ")).toEqual([]);
   });
 });
+
+describe("searchBirds by common or scientific name", () => {
+  const world = [
+    { displayName: "Common Ostrich", alphabeticalName: "Ostrich, Common", scientificName: "Struthio camelus" },
+    { displayName: "Somali Ostrich", alphabeticalName: "Ostrich, Somali", scientificName: "Struthio molybdophanes" },
+    { displayName: "Abert's Towhee", alphabeticalName: "Towhee, Abert's", scientificName: "Melozone aberti" },
+    { displayName: "Cape Teal", alphabeticalName: "Teal, Cape", scientificName: "Anas capensis" },
+  ];
+  const idx = indexBirds(world);
+  const common = (q: string) => searchBirds(idx, q, 40, "common").map((b) => b.displayName);
+  const scientific = (q: string) => searchBirds(idx, q, 40, "scientific").map((b) => b.scientificName);
+
+  it("finds every ostrich by common name", () => {
+    expect(common("ostrich")).toEqual(["Common Ostrich", "Somali Ostrich"]);
+  });
+
+  it("ignores scientific names when searching common names", () => {
+    expect(common("struthio")).toEqual([]);
+    expect(common("aberti")).toEqual([]);
+  });
+
+  it("finds birds by scientific name only, ordered by scientific name", () => {
+    expect(scientific("struthio")).toEqual(["Struthio camelus", "Struthio molybdophanes"]);
+    expect(scientific("ostrich")).toEqual([]);
+    expect(scientific("capensis")).toEqual(["Anas capensis"]);
+  });
+
+  it("lets apostrophes be left out", () => {
+    expect(common("aberts")).toEqual(["Abert's Towhee"]);
+    expect(common("abert's tow")).toEqual(["Abert's Towhee"]);
+  });
+});

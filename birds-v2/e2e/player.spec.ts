@@ -37,7 +37,7 @@ test("browse the regional list by family or A to Z and pick a bird from it", asy
   await expect(page.getByText(/^\d+ of \d+ twitched this season$/)).toBeVisible();
 
   // families are closed until asked for; opening one lists its birds
-  await page.getByRole("button", { name: /^Kingfisher \d/ }).click();
+  await page.getByRole("button", { name: /^Kingfishers \d/ }).click();
   const bird = page.getByRole("button", { name: /Malachite Kingfisher/ });
   await bird.click();
   await expect(bird).toHaveAttribute("aria-pressed", "true");
