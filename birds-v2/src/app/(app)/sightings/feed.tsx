@@ -1,19 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Avatar } from "@/components/avatar";
 import { MediaImage } from "@/components/media-image";
 import { TimeAgo } from "@/components/time-ago";
 import { highlights, type Outing, type OutingBird } from "@/lib/outings";
-import { REACTION_KINDS, REACTIONS, reactorNames, type OutingReactions, type ReactionKind } from "@/lib/reactions";
-import { setReaction } from "./actions";
 
 export interface FeedOuting extends Outing {
   /** "Today", "Yesterday" or the date, in the club's time zone */
   day: string;
   /** set for older, regional twitches only */
   regionLabel: string | null;
-  reactions: OutingReactions;
 }
 
 const FILTERS = [
@@ -65,7 +62,7 @@ function useNewSince(newest: string | undefined) {
   return since;
 }
 
-/** Sightings → Latest: the club's outings as cards, newest first, with reactions. */
+/** Sightings → Latest: the club's outings as cards, newest first. */
 export function FeedList({ outings, meId }: { outings: FeedOuting[]; meId: string }) {
   const [filter, setFilter] = useState<Filter>("all");
   const since = useNewSince(outings[0]?.at);
@@ -224,83 +221,6 @@ function OutingCard({ outing: o, mine, isNew }: { outing: FeedOuting; mine: bool
         </div>
       )}
 
-      <Reactions outing={o} mine={mine} />
     </article>
-  );
-}
-
-function Reactions({ outing: o, mine }: { outing: FeedOuting; mine: boolean }) {
-  const [state, setState] = useState(o.reactions);
-  const [popped, setPopped] = useState<ReactionKind | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
-  const total = REACTION_KINDS.reduce((sum, k) => sum + state.counts[k].count, 0);
-
-  function toggle(kind: ReactionKind) {
-    const before = state;
-    const on = !before.counts[kind].mine;
-    const counts = { ...before.counts, [kind]: { count: before.counts[kind].count + (on ? 1 : -1), mine: on } };
-    const stillReacting = REACTION_KINDS.some((k) => counts[k].mine);
-    const others = before.names.filter((n) => n !== "You");
-    setState({ counts, names: stillReacting ? ["You", ...others] : others });
-    setPopped(on ? kind : null);
-    setError(null);
-    startTransition(async () => {
-      const result = await setReaction({ submissionIds: o.birds.map((b) => b.id), kind, on }).catch(() => null);
-      if (!result?.ok) {
-        setState(before);
-        setError(result?.error ?? "Couldn't save that. Check your signal and try again.");
-      }
-    });
-  }
-
-  // your own outing: what the club thought of it, nothing to tap
-  if (mine) {
-    if (total === 0) return null;
-    return (
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule pt-3 text-sm">
-        {REACTION_KINDS.filter((k) => state.counts[k].count > 0).map((k) => (
-          <span key={k} className="font-semibold tabular-nums">
-            <span aria-hidden>{REACTIONS[k].emoji}</span> {state.counts[k].count}
-            <span className="sr-only"> {REACTIONS[k].label}</span>
-          </span>
-        ))}
-        <span className="text-ink-soft">from {reactorNames(state.names)}</span>
-      </p>
-    );
-  }
-
-  return (
-    <div className="space-y-1 border-t border-rule pt-3">
-      <div className="grid grid-cols-3 gap-2">
-        {REACTION_KINDS.map((k) => {
-          const { count, mine: on } = state.counts[k];
-          return (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={on}
-              aria-label={`${REACTIONS[k].label}${count > 0 ? `, ${count}` : ""}`}
-              title={REACTIONS[k].label}
-              onClick={() => toggle(k)}
-              className={`flex min-h-11 items-center justify-center gap-1.5 rounded-full border px-2 text-sm font-semibold tabular-nums ${
-                on ? "border-roller bg-roller-wash text-ink" : "border-rule text-ink-soft"
-              }`}
-            >
-              <span aria-hidden className={`text-lg leading-none ${popped === k ? "react-pop" : ""}`}>
-                {REACTIONS[k].emoji}
-              </span>
-              <span className={count > 0 ? "" : "font-normal"}>{count > 0 ? count : REACTIONS[k].short}</span>
-            </button>
-          );
-        })}
-      </div>
-      {state.names.length > 0 && <p className="text-sm text-ink-soft">{reactorNames(state.names)}</p>}
-      {error && (
-        <p role="alert" className="text-sm font-semibold text-alarm">
-          {error}
-        </p>
-      )}
-    </div>
   );
 }

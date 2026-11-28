@@ -147,13 +147,3 @@ h3 {
   background: oklch(0.36 0.06 var(--avatar-hue, 150));
   color: oklch(0.93 0.05 var(--avatar-hue, 150));
 }
-
-/* A reaction lands with a small pop */
-@keyframes react-pop {
-  40% {
-    transform: scale(1.35) rotate(-8deg);
-  }
-}
-.react-pop {
-  animation: react-pop 320ms ease-out;
-}

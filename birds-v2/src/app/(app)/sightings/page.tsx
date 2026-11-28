@@ -10,8 +10,6 @@ import { db } from "@/lib/db";
 import { getChallengeMonth, periodShortLabel } from "@/lib/challenge-time";
 import { getRegions } from "@/lib/checklist";
 import { neighbours, parsePeriod, periodParam, type Period } from "@/lib/period";
-import { summariseReactions } from "@/lib/reactions";
-import { getReactionRows } from "@/lib/reactions-db";
 import { rivalryLine } from "@/lib/rivalry";
 import { getClubJokers, getClubPulse, getFeed, getGallery, getLeaderboard, getRecentSpecies, getRegionsSeen, getSpeciesSeen } from "@/lib/sightings";
 import { getSeasonKinds, getSettings } from "@/lib/settings";
@@ -257,7 +255,7 @@ const WEEK = 7 * 24 * HOUR;
 
 async function Feed() {
   const me = await requirePlayer();
-  await connection(); // "today", "this week" and the viewer's own reactions are request-time
+  await connection(); // "today" and "this week" are request-time
   const settings = await getSettings();
   const now = new Date();
   const current = getChallengeMonth(now, settings.timezone);
@@ -272,7 +270,6 @@ async function Feed() {
     db.submission.findMany({ where: { userId: me.id, year: current.year, speciesId: { not: null } }, select: { speciesId: true } }),
     db.userChallengeStatus.findUnique({ where: { userId_year: { userId: me.id, year: current.year } }, select: { isEliminated: true } }),
   ]);
-  const rows = await getReactionRows(outings.flatMap((o) => o.birds.map((b) => b.id)));
 
   const key = DAY_KEY(settings.timezone);
   const label = DAY_LABEL(settings.timezone);
@@ -287,7 +284,6 @@ async function Feed() {
     day: dayOf(o.at),
     // everyone's on the World list from 2027; only older, regional twitches name a region
     regionLabel: o.region !== WORLD_REGION.label ? o.region : null,
-    reactions: summariseReactions(rows, o.birds.map((b) => b.id), me.id),
   }));
 
   const have = new Set(mine.map((m) => m.speciesId));

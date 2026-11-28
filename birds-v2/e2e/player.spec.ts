@@ -100,19 +100,12 @@ test("Latest shows one entry per outing, with the birds inside", async ({ page }
   expect(await outing.getByRole("listitem").count()).toBeGreaterThan(1);
 });
 
-test("react to a clubmate's outing, and take it back", async ({ page }) => {
+test("Latest opens with the club's week above the feed", async ({ page }) => {
   await page.goto("/sightings");
-  // the club's week and the day-by-day feed sit above the cards
   await expect(page.getByRole("heading", { name: "The club, last 7 days" })).toBeVisible();
-  const nice = () => page.getByRole("button", { name: /^Nice one/ }).first();
-  await nice().click();
-  await expect(nice()).toHaveAttribute("aria-pressed", "true");
-  await page.waitForLoadState("networkidle");
-  await page.reload();
-  await expect(nice()).toHaveAttribute("aria-pressed", "true");
-  await nice().click();
-  await expect(nice()).toHaveAttribute("aria-pressed", "false");
-  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("article").first()).toBeVisible();
+  await page.getByRole("button", { name: "Lifers" }).click();
+  await expect(page.getByRole("button", { name: "Lifers" })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("Species lists what the club has seen and who saw it", async ({ page }) => {
