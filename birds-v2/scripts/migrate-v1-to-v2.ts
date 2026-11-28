@@ -10,6 +10,8 @@
  *   npx tsx scripts/migrate-v1-to-v2.ts --apply            # write v2
  *   --group-mapping=scripts/data/hyphen-group-mapping.json
  *                                 # apply Dale's hyphen-group merge (pending ruling)
+ *   --world-list=<csv>            # default scripts/data/ebird-clements-2026-living.csv
+ *   --world-synonyms=<json>       # default scripts/data/world-synonyms.json
  *   --allow-host=<neon endpoint id>   # required for any DB other than v2-staging
  *
  * Writes a Markdown report to scripts/reports/ and exits non-zero if the
@@ -22,6 +24,7 @@ import { PrismaClient, type Prisma } from "../src/generated/prisma/client";
 import { normalizeEmail } from "../src/lib/identity";
 import { computeGroupJokers } from "../src/lib/rules/jokers";
 import { checkInFromBreakdown, looseName, nameVariants } from "../src/lib/migration-helpers";
+import { WORLD_REGION, alphabeticalName, parseSynonyms, parseWorldList, worldBirdId, type WorldSpecies } from "../src/lib/world-list";
 
 const STAGING_ENDPOINT = "ep-restless-shadow-agg9bw5n";
 const BATCH = 500;
@@ -33,6 +36,8 @@ const flag = (name: string) => args.find((a) => a === `--${name}` || a.startsWit
 const value = (name: string) => flag(name)?.split("=").slice(1).join("=");
 const APPLY = Boolean(flag("apply"));
 const GROUP_MAPPING = value("group-mapping");
+const WORLD_LIST = value("world-list") ?? "scripts/data/ebird-clements-2026-living.csv";
+const WORLD_SYNONYMS = value("world-synonyms") ?? "scripts/data/world-synonyms.json";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");
@@ -109,24 +114,38 @@ async function readV1() {
 
 // ─── transforms (pure) ──────────────────────────────────────────────────────
 
-/** Species → one canonical group: the most common group across its regional listings. */
-function buildSpecies(birds: V1Bird[], groupOverride: Map<string, string>) {
+/**
+ * Species → one canonical group. A species on the world list takes its eBird
+ * family (group jokers count by family from 2027). A species only on the old
+ * regional lists keeps the most common group across its regional listings.
+ * Regional names eBird has renamed are keyed by their World name (`canonical`),
+ * so the old and new names are one species.
+ */
+function buildSpecies(birds: V1Bird[], groupOverride: Map<string, string>, world: WorldSpecies[], canonical: (sci: string) => string) {
+  const familyOf = new Map(world.map((w) => [w.scientificName, w.family]));
   const groupsBySpecies = new Map<string, Map<string, number>>();
   for (const b of birds) {
     const group = groupOverride.get(b.id) ?? b.groupName;
-    const counts = groupsBySpecies.get(b.scientificName) ?? new Map<string, number>();
+    const sci = canonical(b.scientificName);
+    const counts = groupsBySpecies.get(sci) ?? new Map<string, number>();
     if (group) counts.set(group, (counts.get(group) ?? 0) + 1);
-    groupsBySpecies.set(b.scientificName, counts);
+    groupsBySpecies.set(sci, counts);
   }
 
   const species = new Map<string, { id: string; scientificName: string; groupName: string | null }>();
   let n = 0;
+  const nextId = () => `sp_${(n++).toString(36).padStart(5, "0")}`;
   for (const [scientificName, counts] of groupsBySpecies) {
+    const family = familyOf.get(scientificName);
     const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    if (ranked.length > 1) {
+    if (!family && ranked.length > 1) {
       warn(`Species group conflict: *${scientificName}* → chose "${ranked[0][0]}" over ${ranked.slice(1).map(([g]) => `"${g}"`).join(", ")}`);
     }
-    species.set(scientificName, { id: `sp_${(n++).toString(36).padStart(5, "0")}`, scientificName, groupName: ranked[0]?.[0] ?? null });
+    species.set(scientificName, { id: nextId(), scientificName, groupName: family ?? ranked[0]?.[0] ?? null });
+  }
+  // world species no regional list had, in taxonomic order
+  for (const w of [...world].sort((a, b) => a.taxonOrder - b.taxonOrder)) {
+    if (!species.has(w.scientificName)) species.set(w.scientificName, { id: nextId(), scientificName: w.scientificName, groupName: w.family });
   }
   return species;
 }
@@ -151,12 +170,30 @@ async function main() {
     log("Group mapping: not applied (pending Dale's ruling)");
   }
 
-  const species = buildSpecies(v1.birds, groupOverride);
+  const world = parseWorldList(readFileSync(WORLD_LIST, "utf8"));
+  if (v1.regions.some((r) => r.id === WORLD_REGION.id || r.name === WORLD_REGION.name)) {
+    throw new Error(`v1 already has a region "${WORLD_REGION.name}"; the world list can't be added next to it.`);
+  }
+  log(`World list: ${world.length} species from \`${WORLD_LIST}\``);
+  const synonyms = parseSynonyms(readFileSync(WORLD_SYNONYMS, "utf8"), new Set(world.map((w) => w.scientificName)));
+  const canonical = (sci: string) => synonyms.get(sci) ?? sci;
+  const renamed = new Set(v1.birds.map((b) => b.scientificName).filter((s) => synonyms.has(s)));
+  log(`Renamed species: ${renamed.size} regional names merged into their World name (\`${WORLD_SYNONYMS}\`)`);
+
+  const species = buildSpecies(v1.birds, groupOverride, world, canonical);
+  const v1Scientific = new Set(v1.birds.map((b) => canonical(b.scientificName)));
+  const worldBirds = world.map((w) => ({
+    id: worldBirdId(w.speciesCode),
+    speciesId: species.get(w.scientificName)!.id,
+    regionId: WORLD_REGION.id,
+    displayName: w.commonName,
+    alphabeticalName: alphabeticalName(w.commonName),
+  }));
   const groupNames = [...new Set([...species.values()].map((s) => s.groupName).filter((g): g is string => !!g))].sort();
   const groupIdByName = new Map(groupNames.map((g, i) => [g, `gr_${i.toString(36).padStart(4, "0")}`]));
 
   const birdByKey = new Map(v1.birds.map((b) => [`${b.regionId}:${b.fullName}`, b]));
-  const speciesIdOf = (b: V1Bird) => species.get(b.scientificName)!.id;
+  const speciesIdOf = (b: V1Bird) => species.get(canonical(b.scientificName))!.id;
   // Admin-typed names vary in case, hyphens and "(alias)" notes — compare loosely
   const firstBirdByName = new Map<string, V1Bird>();
   for (const b of v1.birds) {
@@ -298,7 +335,11 @@ async function main() {
   log(`|---|---|---|`);
   log(`| Users | ${v1.users.length} | ${v1.users.length} |`);
   log(`| Birds (regional listings) | ${v1.birds.length} | ${v1.birds.length} |`);
-  log(`| Species | ${new Set(v1.birds.map((b) => b.scientificName)).size} | ${species.size} |`);
+  log(`| Birds (world list) | n/a | ${worldBirds.length} |`);
+  log(`| Species | ${v1Scientific.size} | ${species.size} |`);
+  const worldScientific = new Set(world.map((w) => w.scientificName));
+  log(`| … on the world list and a regional list | | ${[...v1Scientific].filter((s) => worldScientific.has(s)).length} |`);
+  log(`| … on a regional list only (past seasons) | | ${[...v1Scientific].filter((s) => !worldScientific.has(s)).length} |`);
   log(`| Groups | ${new Set(v1.birds.map((b) => b.groupName).filter(Boolean)).size} | ${groupNames.length} |`);
   log(`| Bird submissions | ${v1.submissions.length - jokerRows.length} | ${submissions.length} |`);
   log(`| Joker spends | ${jokerRows.length} rows | ${jokerSpends.length} |`);
@@ -310,7 +351,7 @@ async function main() {
   log(`- Bird count per user-month: ${countMismatches.length === 0 ? "✅ identical" : `❌ ${countMismatches.length} mismatches`}`);
   log(`- Joker balances (UserJoker copied verbatim): ✅ identical`);
   log(
-    `- Group jokers recomputed from canonical groups: ${jokerDiffs.length === 0 ? "✅ identical" : `⚠️ ${jokerDiffs.length} user-months differ (v1 values kept; diffs come from species group conflicts)`}`
+    `- Group jokers recomputed from canonical groups: ${jokerDiffs.length === 0 ? "✅ identical" : `⚠️ ${jokerDiffs.length} user-months differ (v1 values kept; diffs come from eBird families replacing the regional groups, and from species group conflicts)`}`
   );
   for (const d of jokerDiffs.slice(0, 50)) log(`  - \`${d.key}\`: v1 ${d.v1} → v2 ${d.v2}`);
   log();
@@ -330,7 +371,7 @@ async function main() {
       console.log(`  wrote ${rows.length} ${label}`);
     };
 
-    await insert("regions", v1.regions, (data) => db.region.createMany({ data }));
+    await insert("regions", [...v1.regions, WORLD_REGION], (data) => db.region.createMany({ data }));
     await insert("groups", groupNames, (names) => db.group.createMany({ data: names.map((name) => ({ id: groupIdByName.get(name)!, name })) }));
     await insert("species", [...species.values()], (rows) =>
       db.species.createMany({ data: rows.map((s) => ({ id: s.id, scientificName: s.scientificName, groupId: s.groupName ? groupIdByName.get(s.groupName)! : null })) })
@@ -340,6 +381,7 @@ async function main() {
         data: rows.map((b) => ({ id: b.id, speciesId: speciesIdOf(b), regionId: b.regionId, displayName: b.fullName, alphabeticalName: b.alphabeticalName })),
       })
     );
+    await insert("world birds", worldBirds, (data) => db.bird.createMany({ data }));
     await insert("users", v1.users, (rows) =>
       db.user.createMany({
         data: rows.map((u) => ({

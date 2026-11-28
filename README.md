@@ -79,7 +79,7 @@ npm test                            # unit tests, no database needed
 ├── birds-v2/       v2: the 2027 rebuild
 │   ├── src/lib/rules/   pure, tested game rules (jokers, elimination, golden birds)
 │   └── MANUAL-TODO.md   cutover runbook
-├── data/           raw source bird lists (BLSA, Netherlands); reference only
+├── data/           raw source bird lists (BLSA, Netherlands, USA, eBird/Clements, Avibase); reference only
 └── .github/        CI for both apps, nightly staging refresh, this banner
 ```
 

@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useDeferredValue, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, Plus, Sparkles, X } from "lucide-react";
-import { indexBirds, searchBirds } from "@/lib/bird-search";
+import { indexBirds, searchBirds, type SearchBy } from "@/lib/bird-search";
 import { groupBirds, type BrowseMode } from "@/lib/bird-browse";
 import { calculateJokersFromGroup, jokerHint } from "@/lib/rules/jokers";
 import type { ChecklistBird, SeasonBird } from "@/lib/checklist";
@@ -28,8 +28,8 @@ interface TrayItem {
 
 interface Props {
   userId: string;
-  regions: { id: string; name: string; label: string }[];
   regionId: string;
+  regionLabel: string;
   birds: ChecklistBird[];
   /** this month's golden birds (badge) */
   golden: string[];
@@ -47,10 +47,22 @@ const monthName = (m: number) => MONTH_SHORT.format(new Date(Date.UTC(2026, m - 
 
 const EMPTY_TRAY: TrayItem[] = [];
 const EMPTY_CUSTOMS: string[] = [];
+/** The world list has 11,000 birds: show this many matches, then ask for more letters. */
+const RESULT_LIMIT = 100;
 
-export function Checklist({ userId, regions, regionId, birds, golden: goldenList, photoSpecies, season, months, isEliminated, testingWhileOut }: Props) {
+const SEARCH_MODES = [
+  { key: "common", label: "Common name", example: "ostrich" },
+  { key: "scientific", label: "Scientific name", example: "struthio" },
+] as const satisfies readonly { key: SearchBy; label: string; example: string }[];
+
+export function Checklist({ userId, regionId, regionLabel, birds, golden: goldenList, photoSpecies, season, months, isEliminated, testingWhileOut }: Props) {
   const router = useRouter();
   const [query, setQuery] = useState("");
+  // typing stays smooth while 11,000 names are matched
+  const deferredQuery = useDeferredValue(query);
+  const [storedSearchBy, setSearchBy] = useStoredState<string>("twitch-search-by", "common");
+  // anything else in storage (an old or hand-edited value) falls back to common names
+  const searchBy: "common" | "scientific" = storedSearchBy === "scientific" ? "scientific" : "common";
   const [target, setTarget] = useState<OpenMonth["key"]>("current");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [view, setView] = useState<"mine" | "browse">("mine");
@@ -65,7 +77,8 @@ export function Checklist({ userId, regions, regionId, birds, golden: goldenList
 
   const month = months.find((m) => m.key === target) ?? months[0];
   const index = useMemo(() => indexBirds(birds), [birds]);
-  const results = useMemo(() => searchBirds(index, query), [index, query]);
+  const results = useMemo(() => searchBirds(index, deferredQuery, RESULT_LIMIT, searchBy), [index, deferredQuery, searchBy]);
+  const mode = SEARCH_MODES.find((m) => m.key === searchBy) ?? SEARCH_MODES[0];
   const birdById = useMemo(() => new Map(birds.map((b) => [b.id, b])), [birds]);
   const golden = useMemo(() => new Set(goldenList), [goldenList]);
   // built only once someone opens the list: up to 1,700 birds in the largest region
@@ -149,8 +162,11 @@ export function Checklist({ userId, regions, regionId, birds, golden: goldenList
     );
   }
 
-  /** One bird as a tap target: used by search results and by the browsable list. */
-  function birdRow(b: ChecklistBird, name: string) {
+  /**
+   * One bird as a tap target: used by search results and by the browsable
+   * list. The name being searched leads; the other name sits under it in grey.
+   */
+  function birdRow(b: ChecklistBird, name: string, lead: "common" | "scientific" = "common") {
     const seenIn = twitchedMonth.get(b.speciesId);
     const selected = inTray.has(b.id);
     return (
@@ -164,10 +180,17 @@ export function Checklist({ userId, regions, regionId, birds, golden: goldenList
             selected ? "border-roller bg-roller-wash" : "border-rule bg-paper-raised"
           }`}
         >
-          <span className="min-w-0 flex-1">
-            <span className="block font-semibold">{name}</span>
-            <span className="block truncate text-sm text-ink-soft italic">{b.scientificName}</span>
-          </span>
+          {lead === "scientific" ? (
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold italic">{b.scientificName}</span>
+              <span className="block truncate text-sm text-ink-soft">{name}</span>
+            </span>
+          ) : (
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">{name}</span>
+              <span className="block truncate text-sm text-ink-soft italic">{b.scientificName}</span>
+            </span>
+          )}
           {golden.has(b.speciesId) && (
             <span className="rounded-full bg-weaver px-2 py-0.5 text-sm font-semibold text-weaver-ink">Golden</span>
           )}
@@ -217,25 +240,6 @@ export function Checklist({ userId, regions, regionId, birds, golden: goldenList
           </div>
         )}
 
-        {regions.length > 1 && (
-          <label className="flex items-center gap-3">
-            <span className="text-ink-soft">Region</span>
-            <select
-              value={regionId}
-              onChange={(e) => {
-                const r = regions.find((x) => x.id === e.target.value);
-                if (r) router.push(`/twitch?region=${r.name}`);
-              }}
-              className="min-h-11 rounded-lg border border-rule bg-paper-raised px-3"
-            >
-              {regions.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
       </header>
 
       {testingWhileOut && (
@@ -255,15 +259,35 @@ export function Checklist({ userId, regions, regionId, birds, golden: goldenList
       )}
 
       <div className="space-y-2">
-        <label htmlFor="bird-search" className="font-semibold">
-          Find a bird
-        </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label htmlFor="bird-search" className="font-semibold">
+            Find a bird
+          </label>
+          <div role="radiogroup" aria-label="Search by" className="flex gap-2">
+            {SEARCH_MODES.map((m) => (
+              <button
+                key={m.key}
+                type="button"
+                role="radio"
+                aria-checked={searchBy === m.key}
+                onClick={() => setSearchBy(m.key)}
+                className={`min-h-11 rounded-full border px-4 text-sm font-semibold ${
+                  searchBy === m.key ? "border-roller bg-roller-wash text-ink" : "border-rule text-ink-soft"
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        </div>
         <input
           id="bird-search"
           type="search"
           inputMode="search"
           autoComplete="off"
-          placeholder="Type a few letters, e.g. fiscal"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder={`Type a few letters, e.g. ${mode.example}`}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           className="block min-h-14 w-full rounded-xl border border-rule bg-paper-raised px-4 text-lg placeholder:text-ink-soft/70"
@@ -272,11 +296,18 @@ export function Checklist({ userId, regions, regionId, birds, golden: goldenList
 
       {query.trim() ? (
         <section aria-label="Search results" className="space-y-2">
-          {results.length === 0 && <p className="text-ink-soft">No bird in this region matches “{query.trim()}”.</p>}
+          {results.length === 0 && query === deferredQuery && (
+            <p className="text-ink-soft">
+              No {searchBy === "scientific" ? "scientific name" : "bird"} matches “{query.trim()}”. Try searching by{" "}
+              {searchBy === "scientific" ? "common" : "scientific"} name.
+            </p>
+          )}
           <ul className="space-y-2">
-            {results.map((b) => birdRow(b, b.displayName))}
+            {results.map((b) => birdRow(b, b.displayName, searchBy))}
           </ul>
-          {results.length === 40 && <p className="text-sm text-ink-soft">Keep typing to narrow it down.</p>}
+          {results.length === RESULT_LIMIT && (
+            <p className="text-sm text-ink-soft">Showing the first {RESULT_LIMIT}. Keep typing to narrow it down.</p>
+          )}
           {canAddCustom && (
             <button
               type="button"
@@ -361,7 +392,7 @@ export function Checklist({ userId, regions, regionId, birds, golden: goldenList
             <section aria-labelledby="browse-heading" className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 id="browse-heading" className="text-xl font-semibold">
-                  {regions.find((r) => r.id === regionId)?.label} list
+                  {regionLabel} list
                 </h2>
                 <p className="text-sm text-ink-soft">
                   {twitchedHere} of {birds.length} twitched this season

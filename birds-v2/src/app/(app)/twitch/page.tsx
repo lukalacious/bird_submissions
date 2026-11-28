@@ -6,6 +6,7 @@ import { monthEnd, openMonths } from "@/lib/challenge-time";
 import { getGoldenSpecies, getPlayerSeason, getRegionBirds, getRegions } from "@/lib/checklist";
 import { getMonthRules, getSettings } from "@/lib/settings";
 import { canTwitchWhileEliminated } from "@/lib/site";
+import { WORLD_REGION } from "@/lib/world-list";
 import { Checklist, type OpenMonth } from "./checklist";
 
 export const metadata = { title: "Twitch" };
@@ -38,8 +39,13 @@ async function TwitchData({ searchParams }: Pick<PageProps<"/twitch">, "searchPa
     getRegions(),
     db.user.findUnique({ where: { id: user.id }, select: { defaultRegionId: true } }),
   ]);
+  // Country agnostic: everyone twitches from the one world list. The regional
+  // fallback only applies to a database the world list hasn't been loaded into.
   const region =
-    regions.find((r) => r.name === regionParam) ?? regions.find((r) => r.id === me?.defaultRegionId) ?? regions[0];
+    regions.find((r) => r.name === WORLD_REGION.name) ??
+    regions.find((r) => r.name === regionParam) ??
+    regions.find((r) => r.id === me?.defaultRegionId) ??
+    regions[0];
 
   const [birds, goldenLists, season, ...rules] = await Promise.all([
     getRegionBirds(region.id),
@@ -64,8 +70,8 @@ async function TwitchData({ searchParams }: Pick<PageProps<"/twitch">, "searchPa
   return (
     <Checklist
       userId={user.id}
-      regions={regions}
       regionId={region.id}
+      regionLabel={region.label}
       birds={birds}
       golden={goldenLists[0]}
       photoSpecies={[...new Set(goldenLists.flat())]}

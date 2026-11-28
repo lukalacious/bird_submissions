@@ -76,9 +76,7 @@ async function Today() {
     getMonthRules(current),
     getMonthSnapshot(user.id, current),
     getStandings(current, user.id),
-    db.user
-      .findUnique({ where: { id: user.id }, select: { defaultRegionId: true } })
-      .then((me) => getGoldenBirdsFor(user.id, current, me?.defaultRegionId ?? null)),
+    getGoldenBirdsFor(user.id, current),
     checkInKey ? db.monthlyCheckIn.findUnique({ where: checkInKey, select: { id: true } }) : null,
     checkInKey ? db.userJoker.findUnique({ where: checkInKey, select: { bonusJokers: true } }) : null,
   ]);
