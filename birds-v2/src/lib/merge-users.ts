@@ -100,6 +100,17 @@ export async function executeMerge(sourceId: string, targetId: string, adminId: 
         }
       }
 
+      // Reactions follow the player, minus any that would now sit on their own
+      // birds or double up with one the target already gave
+      await tx.reaction.deleteMany({ where: { userId: { in: [sourceId, targetId] }, submission: { userId: targetId } } });
+      const given = new Set(
+        (await tx.reaction.findMany({ where: { userId: targetId }, select: { submissionId: true, kind: true } })).map((r) => `${r.submissionId}|${r.kind}`)
+      );
+      const sourceReactions = await tx.reaction.findMany({ where: { userId: sourceId }, select: { id: true, submissionId: true, kind: true } });
+      const doubled = sourceReactions.filter((r) => given.has(`${r.submissionId}|${r.kind}`)).map((r) => r.id);
+      await tx.reaction.deleteMany({ where: { id: { in: doubled } } });
+      await tx.reaction.updateMany({ where: { userId: sourceId }, data: { userId: targetId } });
+
       // Logins and the rest follow the player
       await tx.account.updateMany({ where: { userId: sourceId }, data: { userId: targetId } });
       await tx.pushSubscription.updateMany({ where: { userId: sourceId }, data: { userId: targetId } });

@@ -36,7 +36,7 @@ async function TwitchData({ searchParams }: Pick<PageProps<"/twitch">, "searchPa
   const goldenMonths = openMonths({ now, graceHours: settings.graceHours, timeZone: settings.timezone });
   const current = periods[0];
 
-  const [{ region: regionParam }, regions, me] = await Promise.all([
+  const [{ region: regionParam, q }, regions, me] = await Promise.all([
     searchParams,
     getRegions(),
     db.user.findUnique({ where: { id: user.id }, select: { defaultRegionId: true } }),
@@ -78,6 +78,8 @@ async function TwitchData({ searchParams }: Pick<PageProps<"/twitch">, "searchPa
 
   return (
     <Checklist
+      // a bird tapped in Sightings arrives as ?q=<name>, ready to add
+      initialQuery={typeof q === "string" ? q.slice(0, 80) : ""}
       userId={user.id}
       regionId={region.id}
       regionLabel={region.label}

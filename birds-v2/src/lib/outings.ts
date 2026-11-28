@@ -16,8 +16,25 @@ export interface OutingSighting {
   year: number;
   month: number;
   isLifer: boolean;
+  /** the first time anyone in the club logged this species this season */
+  isClubFirst?: boolean;
+  /** one of its month's golden birds */
+  isGolden?: boolean;
   photoUrl: string | null;
+  photoWidth?: number | null;
+  photoHeight?: number | null;
   at: string;
+}
+
+export interface OutingBird {
+  id: string;
+  name: string;
+  isLifer: boolean;
+  isClubFirst: boolean;
+  isGolden: boolean;
+  photoUrl: string | null;
+  photoWidth: number | null;
+  photoHeight: number | null;
 }
 
 export interface Outing {
@@ -32,7 +49,8 @@ export interface Outing {
   /** when the newest bird was added */
   at: string;
   lifers: number;
-  birds: { id: string; name: string; isLifer: boolean; photoUrl: string | null }[];
+  clubFirsts: number;
+  birds: OutingBird[];
 }
 
 export const OUTING_GAP_MINUTES = 10;
@@ -49,10 +67,20 @@ export function groupOutings(sightings: OutingSighting[], gapMinutes = OUTING_GA
     const key = `${s.userId}|${s.region}|${s.year}-${s.month}`;
     const time = Date.parse(s.at);
     const current = open.get(key);
-    const bird = { id: s.id, name: s.bird, isLifer: s.isLifer, photoUrl: s.photoUrl };
+    const bird: OutingBird = {
+      id: s.id,
+      name: s.bird,
+      isLifer: s.isLifer,
+      isClubFirst: s.isClubFirst ?? false,
+      isGolden: s.isGolden ?? false,
+      photoUrl: s.photoUrl,
+      photoWidth: s.photoWidth ?? null,
+      photoHeight: s.photoHeight ?? null,
+    };
     if (current && current.oldest - time <= gap) {
       current.outing.birds.push(bird);
       current.outing.lifers += Number(s.isLifer);
+      current.outing.clubFirsts += Number(bird.isClubFirst);
       current.oldest = time;
       continue;
     }
@@ -66,6 +94,7 @@ export function groupOutings(sightings: OutingSighting[], gapMinutes = OUTING_GA
       month: s.month,
       at: s.at,
       lifers: Number(s.isLifer),
+      clubFirsts: Number(bird.isClubFirst),
       birds: [bird],
     };
     outings.push(outing);
@@ -73,6 +102,12 @@ export function groupOutings(sightings: OutingSighting[], gapMinutes = OUTING_GA
   }
   for (const o of outings) o.birds.sort((a, b) => a.name.localeCompare(b.name));
   return outings;
+}
+
+/** The birds worth naming first: golden, then club firsts, then lifers, then A to Z. */
+export function highlights(birds: OutingBird[]): OutingBird[] {
+  const weight = (b: OutingBird) => Number(b.isGolden) * 4 + Number(b.isClubFirst) * 2 + Number(b.isLifer);
+  return [...birds].sort((a, b) => weight(b) - weight(a) || a.name.localeCompare(b.name));
 }
 
 /** "Cape Teal, Hamerkop, Malachite Kingfisher and 28 more" */

@@ -70,12 +70,43 @@ export async function getFeed(): Promise<Outing[]> {
       createdAt: true,
       isLifer: true,
       customName: true,
+      speciesId: true,
       user: { select: { name: true, username: true, image: true } },
       bird: { select: { displayName: true } },
       region: { select: { label: true } },
-      photo: { select: { url: true, status: true } },
+      photo: { select: { url: true, status: true, width: true, height: true } },
     },
   });
+
+  // club firsts: the earliest sighting of each species in its season is the one that gets the badge
+  const speciesIds = [...new Set(subs.map((s) => s.speciesId).filter((id): id is string => !!id))];
+  const years = [...new Set(subs.map((s) => s.year))];
+  const months = [...new Map(subs.map((s) => [`${s.year}-${s.month}`, { year: s.year, month: s.month }])).values()];
+  const [firsts, golden] = await Promise.all([
+    speciesIds.length
+      ? db.submission.groupBy({
+          by: ["speciesId", "year"],
+          where: { speciesId: { in: speciesIds }, year: { in: years } },
+          _min: { createdAt: true },
+        })
+      : [],
+    months.length
+      ? db.specialBird.findMany({ where: { kind: "GOLDEN", OR: months }, select: { year: true, month: true, speciesId: true } })
+      : [],
+  ]);
+  const firstAt = new Map(firsts.map((f) => [`${f.year}|${f.speciesId}`, f._min.createdAt?.getTime()]));
+  const goldenKeys = new Set(golden.map((g) => `${g.year}-${g.month}|${g.speciesId}`));
+  // several players can add the same new species in one batch; only the first row wins
+  const firstClaimed = new Set<string>();
+  const isFirst = (s: (typeof subs)[number]) => {
+    const key = `${s.year}|${s.speciesId}`;
+    if (!s.speciesId || firstAt.get(key) !== s.createdAt.getTime() || firstClaimed.has(key)) return false;
+    firstClaimed.add(key);
+    return true;
+  };
+  const oldestFirst = [...subs].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
+  const clubFirstIds = new Set(oldestFirst.filter(isFirst).map((s) => s.id));
+
   const outings = groupOutings(
     subs.map((s) => ({
       id: s.id,
@@ -87,13 +118,79 @@ export async function getFeed(): Promise<Outing[]> {
       year: s.year,
       month: s.month,
       isLifer: s.isLifer,
+      isClubFirst: clubFirstIds.has(s.id),
+      isGolden: !!s.speciesId && goldenKeys.has(`${s.year}-${s.month}|${s.speciesId}`),
       photoUrl: s.photo && s.photo.status !== "REJECTED" ? s.photo.url : null,
+      photoWidth: s.photo?.width,
+      photoHeight: s.photo?.height,
       at: s.createdAt.toISOString(),
     }))
   );
   // the oldest outing may be cut short by the query limit, so it's dropped when there are older rows
   const complete = subs.length === FEED_SIGHTINGS ? outings.slice(0, -1) : outings;
   return complete.slice(0, FEED_OUTINGS);
+}
+
+export interface ClubPulse {
+  /** in the last seven days */
+  birds: number;
+  players: number;
+  clubFirsts: number;
+  /** distinct species the club has this season */
+  seasonSpecies: number;
+}
+
+/**
+ * The club's last seven days in four numbers. `sinceIso` is rounded to the
+ * hour by the caller, so the cache holds one entry an hour.
+ */
+export async function getClubPulse(year: number, sinceIso: string): Promise<ClubPulse> {
+  "use cache";
+  cacheTag(feedTag);
+  cacheLife("minutes");
+  const since = new Date(sinceIso);
+
+  const [week, firsts, season] = await Promise.all([
+    db.submission.groupBy({ by: ["userId"], where: { createdAt: { gte: since } }, _count: { _all: true } }),
+    db.submission.groupBy({ by: ["speciesId"], where: { year, speciesId: { not: null } }, _min: { createdAt: true } }),
+    db.submission.groupBy({ by: ["customName"], where: { year, speciesId: null } }),
+  ]);
+  return {
+    birds: week.reduce((sum, w) => sum + w._count._all, 0),
+    players: week.length,
+    clubFirsts: firsts.filter((f) => f._min.createdAt && f._min.createdAt >= since).length,
+    seasonSpecies: firsts.length + season.length,
+  };
+}
+
+export interface RecentSpecies {
+  speciesId: string;
+  name: string;
+  /** who logged it in the window, most recent first */
+  observers: { userId: string; name: string }[];
+}
+
+/** Species the club logged since `sinceIso` (rounded to the hour by the caller), most observers first. */
+export async function getRecentSpecies(year: number, sinceIso: string): Promise<RecentSpecies[]> {
+  "use cache";
+  cacheTag(feedTag);
+  cacheLife("minutes");
+
+  const subs = await db.submission.findMany({
+    where: { year, createdAt: { gte: new Date(sinceIso) }, speciesId: { not: null } },
+    orderBy: { createdAt: "desc" },
+    select: { speciesId: true, userId: true, user: { select: { name: true, username: true } }, bird: { select: { displayName: true } } },
+  });
+  const bySpecies = new Map<string, RecentSpecies>();
+  for (const s of subs) {
+    if (!s.speciesId || !s.bird) continue;
+    let row = bySpecies.get(s.speciesId);
+    if (!row) bySpecies.set(s.speciesId, (row = { speciesId: s.speciesId, name: s.bird.displayName, observers: [] }));
+    if (!row.observers.some((o) => o.userId === s.userId)) {
+      row.observers.push({ userId: s.userId, name: s.user.username ?? s.user.name ?? "Player" });
+    }
+  }
+  return [...bySpecies.values()].sort((a, b) => b.observers.length - a.observers.length || a.name.localeCompare(b.name));
 }
 
 export interface GalleryPhoto {

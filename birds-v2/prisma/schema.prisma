@@ -40,6 +40,7 @@ model User {
   sessions          Session[]
   submissions       Submission[]
   photos            Photo[]
+  reactions         Reaction[]
   checkIns          MonthlyCheckIn[]
   jokers            UserJoker[]
   jokerSpends       JokerSpend[]
@@ -208,6 +209,7 @@ model Submission {
   isLifer    Boolean  @default(false)
   createdAt  DateTime @default(now())
   photo      Photo?
+  reactions  Reaction[]
 
   // A species once per season, in any region. NULLs (custom birds) are distinct.
   @@unique([userId, speciesId, year])
@@ -244,6 +246,30 @@ model Photo {
 
   @@index([userId, year, month])
   @@index([status])
+}
+
+enum ReactionKind {
+  NICE // "Nice one"
+  CRACKER // a cracking bird
+  GRIPPED // "gripped off": I wanted that one
+}
+
+// A clubmate's reaction to an outing in Sightings → Latest. Outings are
+// grouped on the fly (lib/outings.ts), so a reaction hangs off one bird in
+// the outing and is counted for the whole outing. Taking a reaction back
+// keeps the row (active = false), so reacting again never re-notifies.
+model Reaction {
+  id           String       @id @default(cuid())
+  submissionId String
+  submission   Submission   @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind         ReactionKind
+  active       Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+
+  @@unique([submissionId, userId, kind])
+  @@index([userId])
 }
 
 // Replaces the Google Form. Tied to the session user — no typed emails.
