@@ -29,7 +29,7 @@ The 2027 rebuild of the Twitch bird-a-day challenge. Runs in parallel with v1
 | Sightings (was Flock) | `src/app/(app)/sightings/`, `src/lib/sightings.ts`, `src/lib/species-summary.ts` | Latest, Species, Table, Photos, Jokers; cached, one tab loaded at a time; `?m=2026-11` month or `?m=2026` season |
 | Today | `src/lib/rules/standing.ts`, `src/lib/standing.ts` | safe / covered / at-risk line is the month-end planner run on today's numbers; golden birds card |
 | Rules page | `src/app/(app)/rules/` | generated from live settings, plus the admin's extra text |
-| Me, ledger, my birds, change requests | `src/app/(app)/me/` | profile (name, display name, home region), `/me/export` CSV, request outcomes |
+| Me, ledger, my birds, change requests | `src/app/(app)/me/` | profile (name, display name), `/me/export` CSV, request outcomes |
 | Identity | `src/app/welcome/`, `src/lib/identity.ts`, `src/lib/merge-*.ts` | "Are you already playing?", linking, merges |
 | Admin | `src/app/admin/` | overview (claims, club numbers, hand-edit log), standing (forecast, eliminate/reinstate), players (`[id]`: joker adjustments, roles, removal; merge), changes (+history), photos, check-ins, months, settings, CSV |
 | Game rules (pure, tested) | `src/lib/rules/` | jokers, submission, check-in bonus, elimination, reminders |

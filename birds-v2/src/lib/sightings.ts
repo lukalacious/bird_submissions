@@ -145,6 +145,22 @@ export async function getGallery(): Promise<GalleryPhoto[]> {
   }));
 }
 
+/**
+ * Regions with at least one sighting in a month or season. From 2027 everything
+ * is on the World list, so the Species tab only offers a region filter for
+ * periods that really span several regions (2026 and earlier).
+ */
+export async function getRegionsSeen(period: Period): Promise<string[]> {
+  "use cache";
+  cacheTag(feedTag);
+  cacheLife("minutes");
+  const rows = await db.submission.groupBy({
+    by: ["regionId"],
+    where: { year: period.year, ...(period.kind === "month" ? { month: period.month } : {}) },
+  });
+  return rows.map((r) => r.regionId);
+}
+
 /** Every species the club has seen in a month or a season, optionally one region. */
 export async function getSpeciesSeen(period: Period, regionId: string | null): Promise<SpeciesSummary> {
   "use cache";

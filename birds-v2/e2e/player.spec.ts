@@ -63,7 +63,7 @@ test("a species can't be added twice in a season", async ({ page }) => {
   await expect(page.getByText(/^Twitched in /).first()).toBeVisible();
 });
 
-test("a player can set a display name and home region, and download their birds", async ({ page }) => {
+test("a player can set a display name and download their birds", async ({ page }) => {
   await page.goto("/me");
   await page.getByLabel("Display name (optional)").fill("no spaces allowed");
   await page.getByRole("button", { name: "Save profile" }).click();
@@ -71,7 +71,8 @@ test("a player can set a display name and home region, and download their birds"
 
   const handle = `e2e_${Date.now()}`;
   await page.getByLabel("Display name (optional)").fill(handle);
-  await page.getByLabel("Home region").selectOption({ index: 1 });
+  // one World list for everyone: there's no home region to pick any more
+  await expect(page.getByLabel("Home region")).toHaveCount(0);
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Profile saved." })).toBeVisible();
   await page.reload();
