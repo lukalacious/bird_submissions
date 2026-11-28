@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/lukalacious/bird_submissions/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/lukalacious/bird_submissions/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/lukalacious/bird_submissions/actions/workflows/ci-v2.yml"><img alt="CI (v2)" src="https://github.com/lukalacious/bird_submissions/actions/workflows/ci-v2.yml/badge.svg"></a>
+  <a href="https://github.com/lukalacious/twitch_bird_app/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/lukalacious/twitch_bird_app/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/lukalacious/twitch_bird_app/actions/workflows/ci-v2.yml"><img alt="CI (v2)" src="https://github.com/lukalacious/twitch_bird_app/actions/workflows/ci-v2.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-2b4a35"></a>
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white">

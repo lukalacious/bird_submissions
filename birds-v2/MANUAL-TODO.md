@@ -22,7 +22,7 @@ Without this, "Continue with Google" on staging fails with `redirect_uri_mismatc
 
 ### A2. Neon API key and GitHub secrets (nightly refresh and CI end-to-end tests)
 1. Neon console → profile (top right) → **Account settings** → **API keys** → **Create new API key**, named `github-v2-staging`. Copy it.
-2. GitHub → `lukalacious/bird_submissions` → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, twice:
+2. GitHub → `lukalacious/twitch_bird_app` → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, twice:
    - `NEON_API_KEY` = that key
    - `V2_STAGING_DATABASE_URL` = `DIRECT_DATABASE_URL` from `birds-v2/.env` (the one **without** `-pooler`)
 
