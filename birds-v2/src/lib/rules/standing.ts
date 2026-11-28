@@ -1,48 +1,48 @@
-import { planElimination, type JokerMonth } from "./elimination";
+import { planElimination, type JokerPeriod } from "./elimination";
 
 /**
- * Where a player stands in a month that hasn't closed yet: what the
- * month-end job would do if it ran on today's numbers. Built on the same
- * planElimination the job uses, so the forecast can't disagree with it.
+ * Where a player stands in a period (month or week) that hasn't closed yet:
+ * what the period-end job would do if it ran on today's numbers. Built on the
+ * same planElimination the job uses, so the forecast can't disagree with it.
  */
 
-/** Consecutive months with no birds, counting back from `month` to the month the player joined. */
-export function emptyStreak(birdsInMonth: (month: number) => number, month: number, joinedMonth: number): number {
+/** Consecutive periods with no birds, counting back from `period` to the period the player joined. */
+export function emptyStreak(birdsInPeriod: (period: number) => number, period: number, joinedPeriod: number): number {
   let streak = 0;
-  for (let m = month; m >= joinedMonth && birdsInMonth(m) === 0; m--) streak++;
+  for (let p = period; p >= joinedPeriod && birdsInPeriod(p) === 0; p--) streak++;
   return streak;
 }
 
 export type Standing =
-  | { kind: "out"; eliminationMonth: number | null }
-  /** first month on record: it doesn't count towards elimination */
+  | { kind: "out"; eliminationPeriod: number | null }
+  /** first period on record: it doesn't count towards elimination */
   | { kind: "exempt" }
   | { kind: "safe" }
   | { kind: "covered"; shortfall: number }
-  | { kind: "at-risk"; shortfall: number; reason: "not-enough-jokers" | "empty-months"; birdsToSafety: number };
+  | { kind: "at-risk"; shortfall: number; reason: "not-enough-jokers" | "empty-periods"; birdsToSafety: number };
 
 export function forecastStanding(input: {
-  month: number;
+  period: number;
   threshold: number;
-  status: { isEliminated: boolean; eliminationMonth: number | null; joinedMonth: number } | null;
-  birdsInMonth: (month: number) => number;
-  /** jokers from earlier months of the season */
-  jokerMonths: JokerMonth[];
-  maxEmptyMonths: number | null;
+  status: { isEliminated: boolean; eliminationPeriod: number | null; joinedPeriod: number } | null;
+  birdsInPeriod: (period: number) => number;
+  /** jokers from earlier periods of the season */
+  jokerPeriods: JokerPeriod[];
+  maxEmptyPeriods: number | null;
   poolFractions: boolean;
 }): Standing {
-  const { month, status, threshold } = input;
-  if (status?.isEliminated) return { kind: "out", eliminationMonth: status.eliminationMonth };
-  if (!status || status.joinedMonth >= month) return { kind: "exempt" };
+  const { period, status, threshold } = input;
+  if (status?.isEliminated) return { kind: "out", eliminationPeriod: status.eliminationPeriod };
+  if (!status || status.joinedPeriod >= period) return { kind: "exempt" };
 
   const planWith = (extraBirds: number) => {
-    const birdCount = input.birdsInMonth(month) + extraBirds;
+    const birdCount = input.birdsInPeriod(period) + extraBirds;
     return planElimination({
       birdCount,
       threshold,
-      jokerMonths: input.jokerMonths,
-      emptyStreak: emptyStreak((m) => (m === month ? birdCount : input.birdsInMonth(m)), month, status.joinedMonth),
-      maxEmptyMonths: input.maxEmptyMonths,
+      jokerPeriods: input.jokerPeriods,
+      emptyStreak: emptyStreak((p) => (p === period ? birdCount : input.birdsInPeriod(p)), period, status.joinedPeriod),
+      maxEmptyPeriods: input.maxEmptyPeriods,
       poolFractions: input.poolFractions,
     });
   };

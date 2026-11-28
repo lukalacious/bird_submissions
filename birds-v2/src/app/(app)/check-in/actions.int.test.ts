@@ -35,9 +35,9 @@ beforeAll(async () => {
   const user = await db.user.create({ data: { email, emailNormalized: email, identityCheckedAt: new Date() } });
   player.id = user.id;
   const bird = await db.bird.findFirstOrThrow({ select: { id: true, speciesId: true, regionId: true } });
-  const sub = await db.submission.create({ data: { userId: user.id, ...MONTH, ...bird, birdId: bird.id } });
+  const sub = await db.submission.create({ data: { userId: user.id, ...MONTH, period: MONTH.month, ...bird, birdId: bird.id } });
   // existing group jokers must survive; a golden bird proven by photo counts on top
-  await db.userJoker.create({ data: { userId: user.id, ...MONTH, jokers: 1.5, totalJokers: 1.5 } });
+  await db.userJoker.create({ data: { userId: user.id, year: MONTH.year, period: MONTH.month, jokers: 1.5, totalJokers: 1.5 } });
   await db.specialBird.create({ data: { ...MONTH, kind: "GOLDEN", speciesId: bird.speciesId } });
   await db.photo.create({ data: { submissionId: sub.id, userId: user.id, url: "https://x.public.blob.vercel-storage.com/p.jpg", ...MONTH } });
 });
@@ -52,14 +52,14 @@ describe("saveCheckIn", () => {
     const result = await saveCheckIn(null, form(answers));
     // 5 (15km) + 1 lifer + 1 golden bird with a photo
     expect(result).toEqual({ ok: true, message: "Saved. Your bonus for the month is 7 jokers." });
-    const joker = await db.userJoker.findUniqueOrThrow({ where: { userId_year_month: { userId: player.id, ...MONTH } } });
+    const joker = await db.userJoker.findUniqueOrThrow({ where: { userId_year_period: { userId: player.id, year: MONTH.year, period: MONTH.month } } });
     expect(joker).toMatchObject({ jokers: 1.5, bonusJokers: 7, totalJokers: 8.5 });
   }, 30_000);
 
   it("updates in place when answered again", async () => {
     await saveCheckIn(null, form({ ...answers, within15km: "no" }));
     expect(await db.monthlyCheckIn.count({ where: { userId: player.id } })).toBe(1);
-    const joker = await db.userJoker.findUniqueOrThrow({ where: { userId_year_month: { userId: player.id, ...MONTH } } });
+    const joker = await db.userJoker.findUniqueOrThrow({ where: { userId_year_period: { userId: player.id, year: MONTH.year, period: MONTH.month } } });
     expect(joker.bonusJokers).toBe(2); // 1 lifer + 1 golden
   }, 30_000);
 

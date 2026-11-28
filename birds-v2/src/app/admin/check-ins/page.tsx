@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/dal";
-import { getChallengeMonth, previousMonth } from "@/lib/challenge-time";
-import { getSettings } from "@/lib/settings";
+import { bonusPeriodFor, getChallengeMonth, previousMonth } from "@/lib/challenge-time";
+import { getCalendar } from "@/lib/settings";
 
 export const metadata = { title: "Check-ins" };
 
@@ -24,11 +24,13 @@ export default function CheckInsPage({ searchParams }: PageProps<"/admin/check-i
 async function Overview({ searchParams }: Pick<PageProps<"/admin/check-ins">, "searchParams">) {
   await connection();
   await requireAdmin();
-  const settings = await getSettings();
+  const { settings, kindOf } = await getCalendar();
   const { m } = await searchParams;
   const match = typeof m === "string" ? m.match(/^(\d{4})-(\d{2})$/) : null;
   const target = match ? { year: Number(match[1]), month: Number(match[2]) } : getChallengeMonth(new Date(), settings.timezone);
   const prev = previousMonth(target);
+  // a month's bonus jokers sit on the period holding its last day (the month itself, or a week)
+  const bonusPeriod = bonusPeriodFor(target, kindOf);
 
   const [players, checkIns, jokers] = await Promise.all([
     db.user.findMany({
@@ -37,7 +39,7 @@ async function Overview({ searchParams }: Pick<PageProps<"/admin/check-ins">, "s
       orderBy: { name: "asc" },
     }),
     db.monthlyCheckIn.findMany({ where: target, select: { userId: true, submittedAt: true, updatedAt: true } }),
-    db.userJoker.findMany({ where: target, select: { userId: true, bonusJokers: true } }),
+    db.userJoker.findMany({ where: { year: bonusPeriod.year, period: bonusPeriod.period }, select: { userId: true, bonusJokers: true } }),
   ]);
   const filed = new Map(checkIns.map((c) => [c.userId, c]));
   const bonus = new Map(jokers.map((j) => [j.userId, j.bonusJokers]));

@@ -2,13 +2,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { requirePlayer } from "@/lib/dal";
-import { getChallengeMonth } from "@/lib/challenge-time";
+import { getChallengePeriod, kindAt, periodLabel, periodNoun } from "@/lib/challenge-time";
 import { PHOTO_PROOF_FROM_SEASON } from "@/lib/rules/check-in-bonus";
-import { getMonthRules, getSettings } from "@/lib/settings";
+import { getCalendar, getPeriodRules } from "@/lib/settings";
 
 export const metadata = { title: "How the game works" };
-
-const MONTH = new Intl.DateTimeFormat("en-ZA", { month: "long", timeZone: "UTC" });
 
 export default function RulesPage() {
   return (
@@ -37,12 +35,15 @@ function parseOrganiserRules(text: string) {
 }
 
 async function Rules() {
-  await connection(); // this month's numbers depend on the clock
+  await connection(); // this period's numbers depend on the clock
   await requirePlayer();
-  const settings = await getSettings();
-  const current = getChallengeMonth(new Date(), settings.timezone);
-  const { maxBirds, eliminationThreshold } = await getMonthRules(current);
-  const month = MONTH.format(new Date(Date.UTC(current.year, current.month - 1, 15)));
+  const { settings, kindOf } = await getCalendar();
+  const current = getChallengePeriod(new Date(), kindOf, settings.timezone);
+  const kind = kindAt(kindOf, current.year);
+  const noun = periodNoun(kind);
+  const { maxBirds, eliminationThreshold } = await getPeriodRules(current, kind);
+  // "March", or "this week (Week 3 · 11–17 Jan)"
+  const month = kind === "MONTHLY" ? periodLabel(current, kind) : `this week (${periodLabel(current, kind)})`;
   const photoProof = current.year >= PHOTO_PROOF_FROM_SEASON;
   const organiser = settings.rules ? parseOrganiserRules(settings.rules) : [];
 
@@ -52,29 +53,32 @@ async function Rules() {
       points: [
         `You can twitch up to ${maxBirds} birds in ${month}.`,
         "A species counts once per season, wherever you see it.",
-        "A bird that isn't on the list can be added by name as an unlisted bird. Unlisted birds count towards your month but not towards family jokers.",
+        `A bird that isn't on the list can be added by name as an unlisted bird. Unlisted birds count towards your ${noun} but not towards family jokers.`,
       ],
     },
     {
       title: "Staying in",
       points: [
         `You need ${eliminationThreshold} birds in ${month} to stay in.`,
-        "Each bird you're short costs one joker, taken automatically at month-end from the oldest month first.",
+        `Each bird you're short costs one joker, taken automatically at ${noun}-end from the oldest ${noun} first.`,
         "Short with not enough jokers, and you're out for the season. You can still follow Sightings.",
-        ...(settings.maxEmptyMonths
-          ? [`${settings.maxEmptyMonths} months in a row with no birds at all ends your season, even with jokers left.`]
+        ...(settings.maxEmptyPeriods
+          ? [`${settings.maxEmptyPeriods} ${noun}s in a row with no birds at all ends your season, even with jokers left.`]
           : []),
         settings.poolFractionalJokers
-          ? "Half jokers from different months add up: two halves cover one missing bird."
-          : "Only whole jokers can be spent, each from a month that still holds a whole one.",
-        "The month you join doesn't count towards elimination.",
+          ? `Half jokers from different ${noun}s add up: two halves cover one missing bird.`
+          : `Only whole jokers can be spent, each from a ${noun} that still holds a whole one.`,
+        `The ${noun} you join doesn't count towards elimination.`,
+        ...(kind === "WEEKLY"
+          ? ["Weeks run Monday to Sunday. The first and last weeks of the season are shorter and need one bird per day."]
+          : []),
       ],
     },
     {
       title: "Family jokers",
       points: [
-        "Three birds from the same family in one month earn 1 joker. Every further bird of that family that month adds half a joker.",
-        "Jokers earned in a month can be used from the next month on.",
+        `Three birds from the same family in one ${noun} earn 1 joker. Every further bird of that family that ${noun} adds half a joker.`,
+        `Jokers earned in a ${noun} can be used from the next ${noun} on.`,
         "Twitch shows the joker a bird would earn before you add it.",
       ],
     },
@@ -93,12 +97,14 @@ async function Rules() {
     {
       title: "Deadlines",
       points: [
-        "A month closes at midnight South African time on its last day.",
+        kind === "MONTHLY"
+          ? "A month closes at midnight South African time on its last day."
+          : "A week closes at midnight South African time at the end of Sunday.",
         settings.graceHours > 0
-          ? `For ${settings.graceHours} hours after that you can still fix last month's list yourself.`
-          : "Once it closes, last month's list is final.",
-        `The check-in opens on the 20th and closes at the end of day ${settings.checkInDeadlineDay} of the next month.`,
-        "After a month is final, ask for a change from My birds. An admin applies it and your jokers update.",
+          ? `For ${settings.graceHours} hours after that you can still fix last ${noun}'s list yourself.`
+          : `Once it closes, last ${noun}'s list is final.`,
+        `The check-in is monthly: it opens on the 20th and closes at the end of day ${settings.checkInDeadlineDay} of the next month.`,
+        `After a ${noun} is final, ask for a change from My birds. An admin applies it and your jokers update.`,
       ],
     },
   ];

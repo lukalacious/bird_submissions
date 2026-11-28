@@ -81,7 +81,10 @@ export interface SeasonBird {
   label: string;
   group: string | null;
   year: number;
+  /** calendar month it was logged in */
   month: number;
+  /** challenge period it counts for (month or week) */
+  period: number;
   isLifer: boolean;
   photoUrl: string | null;
 }
@@ -101,6 +104,7 @@ export async function getPlayerSeason(userId: string, year: number) {
         customName: true,
         year: true,
         month: true,
+        period: true,
         isLifer: true,
         photo: { select: { url: true } },
         bird: { select: { displayName: true, species: { select: { group: { select: { name: true } } } } } },
@@ -116,6 +120,7 @@ export async function getPlayerSeason(userId: string, year: number) {
     group: s.bird?.species.group?.name ?? null,
     year: s.year,
     month: s.month,
+    period: s.period,
     isLifer: s.isLifer,
     photoUrl: s.photo?.url ?? null,
   }));

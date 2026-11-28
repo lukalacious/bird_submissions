@@ -207,7 +207,8 @@ export interface ClubJokerRow {
   isEliminated: boolean;
   earned: number;
   used: number;
-  months: { month: number; fromFamilies: number; bonus: number; bonusLines: { rule: string; value: number }[]; used: number }[];
+  /** one entry per period (month or week) with jokers */
+  periods: { period: number; fromFamilies: number; bonus: number; bonusLines: { rule: string; value: number }[]; used: number }[];
 }
 
 /** Everyone's joker balance for a season, richest first. */
@@ -217,7 +218,7 @@ export async function getClubJokers(year: number): Promise<ClubJokerRow[]> {
   cacheLife("minutes");
 
   const [rows, users, statuses] = await Promise.all([
-    db.userJoker.findMany({ where: { year }, orderBy: { month: "asc" } }),
+    db.userJoker.findMany({ where: { year }, orderBy: { period: "asc" } }),
     db.user.findMany({ select: { id: true, name: true, username: true } }),
     db.userChallengeStatus.findMany({ where: { year, isEliminated: true }, select: { userId: true } }),
   ]);
@@ -234,17 +235,17 @@ export async function getClubJokers(year: number): Promise<ClubJokerRow[]> {
         isEliminated: out.has(r.userId),
         earned: 0,
         used: 0,
-        months: [],
+        periods: [],
       });
     }
     const row = byUser.get(r.userId)!;
     row.earned += r.totalJokers;
     row.used += r.usedJokers;
-    row.months.push({
-      month: r.month,
+    row.periods.push({
+      period: r.period,
       fromFamilies: r.jokers,
       bonus: r.bonusJokers,
-      bonusLines: Array.isArray(r.bonusBreakdown) ? (r.bonusBreakdown as ClubJokerRow["months"][number]["bonusLines"]) : [],
+      bonusLines: Array.isArray(r.bonusBreakdown) ? (r.bonusBreakdown as ClubJokerRow["periods"][number]["bonusLines"]) : [],
       used: r.usedJokers,
     });
   }

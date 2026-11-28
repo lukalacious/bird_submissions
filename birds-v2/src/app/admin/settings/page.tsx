@@ -1,6 +1,7 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { requireAdmin } from "@/lib/dal";
-import { getSettings } from "@/lib/settings";
+import { getSeason, getSettings, isSeasonKindLocked } from "@/lib/settings";
 import { getChallengeMonth } from "@/lib/challenge-time";
 import { SettingsForm } from "./settings-form";
 
@@ -18,18 +19,25 @@ export default function SettingsPage() {
 }
 
 async function Settings() {
+  await connection(); // whether the season has started depends on the clock
   await requireAdmin();
   const s = await getSettings();
+  const currentYear = s.currentYear ?? getChallengeMonth().year;
+  const [season, periodLocked] = await Promise.all([getSeason(currentYear), isSeasonKindLocked(currentYear)]);
   return (
     <SettingsForm
+      // a different season is a different form: its mode and numbers must not carry over
+      key={currentYear}
       values={{
-        currentYear: s.currentYear ?? getChallengeMonth().year,
-        maxBirdsPerPeriod: s.maxBirdsPerPeriod,
-        eliminationThreshold: s.eliminationThreshold,
+        currentYear,
+        periodKind: season.periodKind,
+        periodLocked,
+        maxBirdsPerPeriod: season.maxBirdsPerPeriod,
+        eliminationThreshold: season.eliminationThreshold,
         graceHours: s.graceHours,
         checkInDeadlineDay: s.checkInDeadlineDay,
         poolFractionalJokers: s.poolFractionalJokers,
-        maxEmptyMonths: s.maxEmptyMonths,
+        maxEmptyPeriods: s.maxEmptyPeriods,
         rules: s.rules ?? null,
       }}
     />

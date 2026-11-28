@@ -28,7 +28,7 @@ beforeAll(async () => {
       data: { email, emailNormalized: email, role: role === "admin" ? "ADMIN" : "USER", identityCheckedAt: new Date() },
     });
     ids[role] = u.id;
-    await db.userChallengeStatus.create({ data: { userId: u.id, year, isEliminated: true, eliminationMonth: 4 } });
+    await db.userChallengeStatus.create({ data: { userId: u.id, year, isEliminated: true, eliminationPeriod: 4 } });
   }
 });
 

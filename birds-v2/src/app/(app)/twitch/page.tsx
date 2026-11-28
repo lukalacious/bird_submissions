@@ -2,16 +2,15 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { requirePlayer } from "@/lib/dal";
-import { monthEnd, openMonths } from "@/lib/challenge-time";
+import { getChallengeMonth, kindAt, openMonths, openPeriods, periodEnd, periodLabel, periodNoun } from "@/lib/challenge-time";
 import { getGoldenSpecies, getPlayerSeason, getRegionBirds, getRegions } from "@/lib/checklist";
-import { getMonthRules, getSettings } from "@/lib/settings";
+import { getCalendar, getPeriodRules } from "@/lib/settings";
 import { canTwitchWhileEliminated } from "@/lib/site";
 import { WORLD_REGION } from "@/lib/world-list";
-import { Checklist, type OpenMonth } from "./checklist";
+import { Checklist, type OpenPeriod } from "./checklist";
 
 export const metadata = { title: "Twitch" };
 
-const MONTH = new Intl.DateTimeFormat("en-ZA", { month: "long", timeZone: "UTC" });
 const DEADLINE = new Intl.DateTimeFormat("en-ZA", {
   weekday: "short",
   hour: "2-digit",
@@ -30,9 +29,12 @@ export default function TwitchPage({ searchParams }: PageProps<"/twitch">) {
 async function TwitchData({ searchParams }: Pick<PageProps<"/twitch">, "searchParams">) {
   await connection();
   const user = await requirePlayer();
-  const settings = await getSettings();
-  const months = openMonths({ graceHours: settings.graceHours, timeZone: settings.timezone });
-  const current = months[0];
+  const { settings, kindOf } = await getCalendar();
+  const now = new Date();
+  // birds go into periods (months or weeks); golden birds stay monthly
+  const periods = openPeriods({ kind: kindOf, now, graceHours: settings.graceHours, timeZone: settings.timezone });
+  const goldenMonths = openMonths({ now, graceHours: settings.graceHours, timeZone: settings.timezone });
+  const current = periods[0];
 
   const [{ region: regionParam }, regions, me] = await Promise.all([
     searchParams,
@@ -49,23 +51,30 @@ async function TwitchData({ searchParams }: Pick<PageProps<"/twitch">, "searchPa
 
   const [birds, goldenLists, season, ...rules] = await Promise.all([
     getRegionBirds(region.id),
-    Promise.all(months.map((m) => getGoldenSpecies(m))),
+    Promise.all(goldenMonths.map((m) => getGoldenSpecies(m))),
     getPlayerSeason(user.id, current.year),
-    ...months.map((m) => getMonthRules(m)),
+    ...periods.map((p) => getPeriodRules(p, kindAt(kindOf, p.year))),
   ]);
 
-  // During the grace window last month may belong to last season
-  const previousSeason =
-    months[1] && months[1].year !== current.year ? (await getPlayerSeason(user.id, months[1].year)).birds : [];
+  // During the grace window the last period may belong to last season
+  const lastSeason = periods.find((p) => p.year !== current.year);
+  const previousSeason = lastSeason ? (await getPlayerSeason(user.id, lastSeason.year)).birds : [];
 
-  const open: OpenMonth[] = months.map((m, i) => ({
-    key: i === 0 ? "current" : "previous",
-    year: m.year,
-    month: m.month,
-    label: MONTH.format(new Date(Date.UTC(m.year, m.month - 1, 15))),
-    cap: rules[i].maxBirds,
-    closesLabel: i === 1 ? DEADLINE.format(new Date(monthEnd(m, settings.timezone).getTime() + settings.graceHours * 3_600_000)) : null,
-  }));
+  const open: OpenPeriod[] = periods.map((p, i) => {
+    const kind = kindAt(kindOf, p.year);
+    return {
+      key: i === 0 ? "current" : i === 1 ? "previous" : `${p.year}-${p.period}`,
+      year: p.year,
+      period: p.period,
+      noun: periodNoun(kind),
+      label: periodLabel(p, kind),
+      cap: rules[i].maxBirds,
+      closesLabel: i >= 1 ? DEADLINE.format(new Date(periodEnd(p, kind, settings.timezone).getTime() + settings.graceHours * 3_600_000)) : null,
+    };
+  });
+  // the golden badge is this calendar month's list
+  const thisMonth = getChallengeMonth(now, settings.timezone);
+  const goldenNow = goldenLists[goldenMonths.findIndex((m) => m.year === thisMonth.year && m.month === thisMonth.month)] ?? [];
 
   return (
     <Checklist
@@ -73,10 +82,11 @@ async function TwitchData({ searchParams }: Pick<PageProps<"/twitch">, "searchPa
       regionId={region.id}
       regionLabel={region.label}
       birds={birds}
-      golden={goldenLists[0]}
+      golden={goldenNow}
       photoSpecies={[...new Set(goldenLists.flat())]}
       season={[...season.birds, ...previousSeason]}
       months={open}
+      photoMonth={thisMonth}
       isEliminated={season.isEliminated && !canTwitchWhileEliminated(user.role)}
       testingWhileOut={season.isEliminated && canTwitchWhileEliminated(user.role)}
     />

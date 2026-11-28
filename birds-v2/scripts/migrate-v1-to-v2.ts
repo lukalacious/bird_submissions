@@ -246,7 +246,8 @@ async function main() {
 
     submissions.push({
       id: s.id, userId: s.userId, regionId: s.regionId, birdId, speciesId, customName,
-      year: s.year, month: s.month, createdAt: s.createdAt,
+      // v1 seasons are monthly: a bird's period is its month
+      year: s.year, month: s.month, period: s.month, createdAt: s.createdAt,
     });
 
     if (s.photoUrl) {
@@ -274,8 +275,8 @@ async function main() {
     if (source) usedLeft.set(`${source.userId}:${source.year}:${source.month}`, usedLeft.get(`${source.userId}:${source.year}:${source.month}`)! - 1);
     else warn(`Joker spend with no recorded source: user \`${s.userId}\` covering ${s.year}-${s.month}, drawn from the covered month`);
     jokerSpends.push({
-      userId: s.userId, coversYear: s.year, coversMonth: s.month,
-      fromYear: source?.year ?? s.year, fromMonth: source?.month ?? s.month,
+      userId: s.userId, coversYear: s.year, coversPeriod: s.month,
+      fromYear: source?.year ?? s.year, fromPeriod: source?.month ?? s.month,
       amount: 1, reason: "AUTO_ELIMINATION", createdAt: s.createdAt,
     });
   }
@@ -401,12 +402,20 @@ async function main() {
     await insert("photos", photos, (data) => db.photo.createMany({ data }));
     await insert("user jokers", v1.jokers, (rows) =>
       db.userJoker.createMany({
-        data: rows.map((j) => ({ ...j, bonusBreakdown: (j.bonusBreakdown ?? undefined) as Prisma.InputJsonValue | undefined })),
+        data: rows.map(({ month, ...j }) => ({
+          ...j,
+          period: month,
+          bonusBreakdown: (j.bonusBreakdown ?? undefined) as Prisma.InputJsonValue | undefined,
+        })),
       })
     );
     await insert("joker spends", jokerSpends, (data) => db.jokerSpend.createMany({ data }));
     await insert("check-ins", checkIns, (data) => db.monthlyCheckIn.createMany({ data }));
-    await insert("challenge statuses", v1.statuses, (data) => db.userChallengeStatus.createMany({ data }));
+    await insert("challenge statuses", v1.statuses, (rows) =>
+      db.userChallengeStatus.createMany({
+        data: rows.map(({ eliminationMonth, joinedMonth, ...st }) => ({ ...st, eliminationPeriod: eliminationMonth, joinedPeriod: joinedMonth })),
+      })
+    );
     await insert("push subscriptions", v1.push, (data) => db.pushSubscription.createMany({ data }));
 
     await db.settings.create({
@@ -421,6 +430,11 @@ async function main() {
         checkInDeadlineDay: 7,
       },
     });
+    // v1 seasons were monthly; recorded so later seasons can differ
+    await db.season.createMany({
+      data: [...new Set(submissions.map((x) => x.year))].map((year) => ({ year, periodKind: "MONTHLY" as const })),
+      skipDuplicates: true,
+    });
     await insert("monthly settings", v1.monthly, (rows) =>
       db.monthlySettings.createMany({
         data: rows.map((m) => ({ year: m.year, month: m.month, maxBirdsPerPeriod: m.maxBirdsPerPeriod, eliminationThreshold: m.eliminationThreshold })),
@@ -434,7 +448,7 @@ async function main() {
       `select year, max(month)::int as month from public."ProcessingLog" where type = 'elimination_check' group by year`
     );
     const closed = v1Closed.flatMap(({ year, month }) =>
-      Array.from({ length: month }, (_, i) => ({ type: "month-end", year, month: i + 1 }))
+      Array.from({ length: month }, (_, i) => ({ type: "month-end", year, period: i + 1 }))
     );
     await insert("closed months", closed, (data) => db.cronRun.createMany({ data }));
     log();

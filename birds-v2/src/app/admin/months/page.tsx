@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/dal";
 import { daysInMonth, getChallengeMonth, nextMonth, previousMonth } from "@/lib/challenge-time";
 import { getAllSpecies } from "@/lib/checklist";
-import { getSettings } from "@/lib/settings";
+import { getSeason, getSettings } from "@/lib/settings";
 import { resolveMonthRules } from "@/lib/rules/month-rules";
 import { MonthForm } from "./month-form";
 
@@ -35,7 +35,8 @@ async function Month({ searchParams }: Pick<PageProps<"/admin/months">, "searchP
   const match = typeof m === "string" ? m.match(/^(\d{4})-(\d{2})$/) : null;
   const target = match ? { year: Number(match[1]), month: Number(match[2]) } : getChallengeMonth(new Date(), settings.timezone);
 
-  const [overrides, special, species] = await Promise.all([
+  const [season, overrides, special, species] = await Promise.all([
+    getSeason(target.year),
     db.monthlySettings.findUnique({ where: { year_month: target } }),
     db.specialBird.findMany({ where: target, select: { kind: true, speciesId: true } }),
     getAllSpecies(),
@@ -56,12 +57,13 @@ async function Month({ searchParams }: Pick<PageProps<"/admin/months">, "searchP
         year={target.year}
         month={target.month}
         monthLabel={label(target)}
-        defaults={{ maxBirds: settings.maxBirdsPerPeriod, threshold: settings.eliminationThreshold }}
+        defaults={{ maxBirds: season.maxBirdsPerPeriod, threshold: season.eliminationThreshold }}
+        capsApply={season.periodKind === "MONTHLY"}
         overrides={{ maxBirds: overrides?.maxBirdsPerPeriod ?? null, threshold: overrides?.eliminationThreshold ?? null }}
         golden={special.filter((s) => s.kind === "GOLDEN").map((s) => s.speciesId)}
         species={species}
       />
-      <SeasonOverview year={target.year} selected={target.month} season={settings} />
+      <SeasonOverview year={target.year} selected={target.month} season={season} />
     </>
   );
 }
@@ -74,8 +76,9 @@ async function SeasonOverview({
 }: {
   year: number;
   selected: number;
-  season: { maxBirdsPerPeriod: number; eliminationThreshold: number };
+  season: { maxBirdsPerPeriod: number; eliminationThreshold: number; periodKind: "MONTHLY" | "WEEKLY" };
 }) {
+  const weekly = season.periodKind === "WEEKLY";
   const [overrides, golden] = await Promise.all([
     db.monthlySettings.findMany({ where: { year } }),
     db.specialBird.groupBy({ by: ["month"], where: { year, kind: "GOLDEN" }, _count: { _all: true } }),
@@ -89,17 +92,24 @@ async function SeasonOverview({
     const days = daysInMonth({ year, month });
     return { month, days, own: own !== null, ...rules, golden: goldenBy.get(month) ?? 0, tooMany: rules.eliminationThreshold > days };
   });
-  const problems = rows.filter((r) => r.tooMany);
+  const problems = weekly ? [] : rows.filter((r) => r.tooMany);
 
   return (
     <section aria-labelledby="season-heading" className="space-y-3">
       <h2 id="season-heading" className="text-xl font-semibold">
         The {year} season at a glance
       </h2>
-      <p className="max-w-prose text-ink-soft">
-        Season rules: up to {season.maxBirdsPerPeriod} birds a month, {season.eliminationThreshold} needed to stay in. A
-        month follows them unless it has rules of its own.
-      </p>
+      {weekly ? (
+        <p className="max-w-prose text-ink-soft">
+          A weekly season: up to {season.maxBirdsPerPeriod} birds a week, {season.eliminationThreshold} needed to stay in, with the first and last
+          weeks pro-rated. Months only set golden birds; change the weekly numbers in Settings.
+        </p>
+      ) : (
+        <p className="max-w-prose text-ink-soft">
+          Season rules: up to {season.maxBirdsPerPeriod} birds a month, {season.eliminationThreshold} needed to stay in. A
+          month follows them unless it has rules of its own.
+        </p>
+      )}
       {problems.length > 0 && (
         <p className="rounded-xl border border-alarm/40 p-4 text-alarm">
           {problems.map((r) => MONTH_ONLY.format(new Date(Date.UTC(year, r.month - 1, 15)))).join(", ")}{" "}
@@ -114,10 +124,10 @@ async function SeasonOverview({
             <tr>
               <th scope="col" className="py-2 pr-3 font-semibold">Month</th>
               <th scope="col" className="py-2 pr-3 text-right font-semibold">Days</th>
-              <th scope="col" className="py-2 pr-3 text-right font-semibold">Most birds</th>
-              <th scope="col" className="py-2 pr-3 text-right font-semibold">Needed</th>
+              {!weekly && <th scope="col" className="py-2 pr-3 text-right font-semibold">Most birds</th>}
+              {!weekly && <th scope="col" className="py-2 pr-3 text-right font-semibold">Needed</th>}
               <th scope="col" className="py-2 pr-3 text-right font-semibold">Golden birds</th>
-              <th scope="col" className="py-2 font-semibold">Rules</th>
+              {!weekly && <th scope="col" className="py-2 font-semibold">Rules</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-rule">
@@ -134,13 +144,15 @@ async function SeasonOverview({
                   </Link>
                 </th>
                 <td className="py-2 pr-3 text-right tabular-nums">{r.days}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">{r.maxBirds}</td>
-                <td className={`py-2 pr-3 text-right tabular-nums ${r.tooMany ? "font-semibold text-alarm" : ""}`}>
-                  {r.eliminationThreshold}
-                  {r.tooMany && <span className="sr-only"> (more than the month has days)</span>}
-                </td>
+                {!weekly && <td className="py-2 pr-3 text-right tabular-nums">{r.maxBirds}</td>}
+                {!weekly && (
+                  <td className={`py-2 pr-3 text-right tabular-nums ${r.tooMany ? "font-semibold text-alarm" : ""}`}>
+                    {r.eliminationThreshold}
+                    {r.tooMany && <span className="sr-only"> (more than the month has days)</span>}
+                  </td>
+                )}
                 <td className="py-2 pr-3 text-right tabular-nums">{r.golden === 0 ? <span className="text-ink-soft">none yet</span> : r.golden}</td>
-                <td className="py-2 text-sm">{r.own ? "Its own" : <span className="text-ink-soft">Season</span>}</td>
+                {!weekly && <td className="py-2 text-sm">{r.own ? "Its own" : <span className="text-ink-soft">Season</span>}</td>}
               </tr>
             ))}
           </tbody>

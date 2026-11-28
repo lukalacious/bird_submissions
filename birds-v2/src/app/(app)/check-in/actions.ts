@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { requirePlayer } from "@/lib/dal";
 import { openCheckInMonth } from "@/lib/challenge-time";
 import { recalculateBonusJokers } from "@/lib/bonus-db";
-import { getSettings } from "@/lib/settings";
+import { getSeasonKinds, getSettings } from "@/lib/settings";
 import type { ActionResult } from "../twitch/actions";
 
 const count = z.coerce.number().int().min(0).max(99);
@@ -43,13 +43,14 @@ export async function saveCheckIn(_prev: ActionResult | null, formData: FormData
     liferCount: a.liferCount,
     primaryLocation: a.primaryLocation || null,
   };
+  const kinds = await getSeasonKinds();
   const bonus = await db.$transaction(async (tx) => {
     await tx.monthlyCheckIn.upsert({
       where: { userId_year_month: { userId: user.id, ...month } },
       create: { userId: user.id, ...month, ...answers },
       update: answers,
     });
-    return recalculateBonusJokers(tx, user.id, month);
+    return recalculateBonusJokers(tx, user.id, month, kinds);
   });
 
   return { ok: true, message: `Saved. Your ${bonus >= 0 ? "bonus" : "adjustment"} for the month is ${bonus} joker${Math.abs(bonus) === 1 ? "" : "s"}.` };

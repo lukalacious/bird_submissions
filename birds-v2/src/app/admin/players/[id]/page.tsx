@@ -4,9 +4,9 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/dal";
-import { getChallengeMonth } from "@/lib/challenge-time";
+import { getChallengeMonth, getChallengePeriod, kindAt, periodLabel, periodNoun, periodShortLabel } from "@/lib/challenge-time";
 import { getJokerLedger } from "@/lib/ledger";
-import { getSettings } from "@/lib/settings";
+import { getCalendar } from "@/lib/settings";
 import { getStandings } from "@/lib/standing";
 import { describeStanding } from "../../standing/describe";
 import { adjustJokers, changeRole, eliminate, reinstate, remove, undoAdjustment } from "../actions";
@@ -36,8 +36,14 @@ export default function PlayerPage(props: PageProps<"/admin/players/[id]">) {
 async function Player({ params, searchParams }: PageProps<"/admin/players/[id]">) {
   await connection();
   const admin = await requireAdmin();
-  const [{ id }, { done, error }, settings] = await Promise.all([params, searchParams, getSettings()]);
-  const current = getChallengeMonth(new Date(), settings.timezone);
+  const [{ id }, { done, error }, { settings, kindOf }] = await Promise.all([params, searchParams, getCalendar()]);
+  const now = new Date();
+  // joker adjustments are monthly; the standing runs on the season's periods
+  const current = getChallengeMonth(now, settings.timezone);
+  const period = getChallengePeriod(now, kindOf, settings.timezone);
+  const kind = kindAt(kindOf, period.year);
+  const firstShown = Math.max(1, period.period - 11);
+  const shownPeriods = Array.from({ length: period.period - firstShown + 1 }, (_, i) => firstShown + i);
   const user = await db.user.findUnique({
     where: { id },
     select: { id: true, name: true, username: true, email: true, role: true, createdAt: true, _count: { select: { submissions: true, photos: true, accounts: true } } },
@@ -45,7 +51,7 @@ async function Player({ params, searchParams }: PageProps<"/admin/players/[id]">
   if (!user) notFound();
 
   const [{ players, threshold }, { ledger, earned, used }, adjustments] = await Promise.all([
-    getStandings(current, id),
+    getStandings(period, kind, id),
     getJokerLedger(id, current.year),
     db.jokerAdjustment.findMany({ where: { userId: id, year: current.year }, orderBy: { createdAt: "desc" } }),
   ]);
@@ -82,12 +88,12 @@ async function Player({ params, searchParams }: PageProps<"/admin/players/[id]">
         <h2 id="season-heading" className="text-xl font-semibold">
           {current.year} season
         </h2>
-        <p>{describeStanding(me.standing, me.birdCount, threshold, monthName(current.month))}</p>
+        <p>{describeStanding(me.standing, me.birdCount, threshold, periodLabel(period, kind), periodNoun(kind))}</p>
         <ol className="grid grid-cols-6 gap-1 text-center text-sm sm:grid-cols-12">
-          {me.months.slice(0, current.month).map((n, i) => (
-            <li key={i} className="rounded-lg bg-paper-sunk py-1">
-              <span className="block text-ink-soft">{monthName(i + 1, SHORT)}</span>
-              <span className="font-semibold tabular-nums">{n}</span>
+          {shownPeriods.map((p) => (
+            <li key={p} className="rounded-lg bg-paper-sunk py-1">
+              <span className="block text-ink-soft">{periodShortLabel({ year: period.year, period: p }, kind)}</span>
+              <span className="font-semibold tabular-nums">{me.periods[p - 1] ?? 0}</span>
             </li>
           ))}
         </ol>
@@ -97,8 +103,8 @@ async function Player({ params, searchParams }: PageProps<"/admin/players/[id]">
         {ledger.length > 0 && (
           <ul className="space-y-1 text-sm">
             {ledger.map((m) => (
-              <li key={m.month}>
-                <span className="font-semibold">{monthName(m.month, SHORT)}</span> {fmt(m.groupJokers)} from families
+              <li key={m.period}>
+                <span className="font-semibold">{periodShortLabel({ year: period.year, period: m.period }, kind)}</span> {fmt(m.groupJokers)} from families
                 {m.bonusLines.map((l) => `, ${l.rule} ${l.value > 0 ? "+" : "−"}${fmt(Math.abs(l.value))}`).join("")}
                 {m.used > 0 && `, ${fmt(m.used)} used`}
               </li>

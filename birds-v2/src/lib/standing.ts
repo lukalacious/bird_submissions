@@ -1,54 +1,58 @@
 import "server-only";
 import { db } from "@/lib/db";
-import type { ChallengeMonth } from "@/lib/challenge-time";
+import { periodsInSeason, type ChallengePeriod, type PeriodKind } from "@/lib/challenge-time";
 import { forecastStanding, type Standing } from "@/lib/rules/standing";
-import { getMonthRules, getSettings } from "@/lib/settings";
+import { getPeriodRules, getSettings } from "@/lib/settings";
 
 export interface PlayerStanding {
   userId: string;
   standing: Standing;
   birdCount: number;
-  /** birds per month of the season, index 0 = January */
-  months: number[];
+  /** birds per period of the season (months or weeks), index 0 = period 1 */
+  periods: number[];
   jokersLeft: number;
 }
 
 /**
- * Month-end forecast for one player (Today) or everyone (admin), from the
- * same three reads the month-end job makes.
+ * Period-end forecast for one player (Today) or everyone (admin), from the
+ * same three reads the period-end job makes.
  */
-export async function getStandings(month: ChallengeMonth, userId?: string): Promise<{ threshold: number; players: PlayerStanding[] }> {
-  const [settings, rules] = await Promise.all([getSettings(), getMonthRules(month)]);
+export async function getStandings(
+  current: ChallengePeriod,
+  kind: PeriodKind,
+  userId?: string
+): Promise<{ threshold: number; maxBirds: number; players: PlayerStanding[] }> {
+  const [settings, rules] = await Promise.all([getSettings(), getPeriodRules(current, kind)]);
   const who = userId ? { userId } : {};
   const [users, statuses, counts, jokers] = await Promise.all([
     userId ? [{ id: userId }] : db.user.findMany({ select: { id: true } }),
-    db.userChallengeStatus.findMany({ where: { year: month.year, ...who } }),
-    db.submission.groupBy({ by: ["userId", "month"], where: { year: month.year, ...who }, _count: { _all: true } }),
-    db.userJoker.findMany({ where: { year: month.year, ...who }, select: { userId: true, year: true, month: true, totalJokers: true, usedJokers: true } }),
+    db.userChallengeStatus.findMany({ where: { year: current.year, ...who } }),
+    db.submission.groupBy({ by: ["userId", "period"], where: { year: current.year, ...who }, _count: { _all: true } }),
+    db.userJoker.findMany({ where: { year: current.year, ...who }, select: { userId: true, year: true, period: true, totalJokers: true, usedJokers: true } }),
   ]);
   const statusBy = new Map(statuses.map((s) => [s.userId, s]));
-  const countBy = new Map(counts.map((c) => [`${c.userId}:${c.month}`, c._count._all]));
+  const countBy = new Map(counts.map((c) => [`${c.userId}:${c.period}`, c._count._all]));
+  const total = periodsInSeason(current.year, kind);
 
   const players = users.map(({ id }) => {
-    const birdsInMonth = (m: number) => countBy.get(`${id}:${m}`) ?? 0;
-    const mine = jokers.filter((j) => j.userId === id);
+    const birdsInPeriod = (p: number) => countBy.get(`${id}:${p}`) ?? 0;
+    // jokers earned in period N are spendable from N+1
+    const earlier = jokers.filter((j) => j.userId === id && j.period < current.period);
     return {
       userId: id,
-      birdCount: birdsInMonth(month.month),
-      months: Array.from({ length: 12 }, (_, i) => birdsInMonth(i + 1)),
-      jokersLeft: mine.filter((j) => j.month < month.month).reduce((sum, j) => sum + j.totalJokers - j.usedJokers, 0),
+      birdCount: birdsInPeriod(current.period),
+      periods: Array.from({ length: total }, (_, i) => birdsInPeriod(i + 1)),
+      jokersLeft: earlier.reduce((sum, j) => sum + j.totalJokers - j.usedJokers, 0),
       standing: forecastStanding({
-        month: month.month,
+        period: current.period,
         threshold: rules.eliminationThreshold,
         status: statusBy.get(id) ?? null,
-        birdsInMonth,
-        jokerMonths: mine
-          .filter((j) => j.month < month.month)
-          .map((j) => ({ year: j.year, month: j.month, available: j.totalJokers - j.usedJokers })),
-        maxEmptyMonths: settings.maxEmptyMonths,
+        birdsInPeriod,
+        jokerPeriods: earlier.map((j) => ({ year: j.year, period: j.period, available: j.totalJokers - j.usedJokers })),
+        maxEmptyPeriods: settings.maxEmptyPeriods,
         poolFractions: settings.poolFractionalJokers,
       }),
     };
   });
-  return { threshold: rules.eliminationThreshold, players };
+  return { threshold: rules.eliminationThreshold, maxBirds: rules.maxBirds, players };
 }

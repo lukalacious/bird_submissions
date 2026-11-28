@@ -4,10 +4,21 @@ import { connection } from "next/server";
 import { Tally } from "@/components/tally";
 import { InstallHint } from "@/components/install-hint";
 import { requirePlayer } from "@/lib/dal";
-import { checkInDeadline, getChallengeMonth, monthEnd, openCheckInMonth, timeUntil } from "@/lib/challenge-time";
+import {
+  bonusPeriodFor,
+  checkInDeadline,
+  getChallengeMonth,
+  getChallengePeriod,
+  kindAt,
+  openCheckInMonth,
+  periodEnd,
+  periodLabel,
+  periodNoun,
+  timeUntil,
+} from "@/lib/challenge-time";
 import { db } from "@/lib/db";
-import { getMonthRules, getSettings } from "@/lib/settings";
-import { getMonthSnapshot } from "@/lib/player";
+import { getCalendar, getPeriodRules } from "@/lib/settings";
+import { getPeriodSnapshot } from "@/lib/player";
 import { getGoldenBirdsFor } from "@/lib/checklist";
 import { PHOTO_PROOF_FROM_SEASON } from "@/lib/rules/check-in-bonus";
 import type { Standing } from "@/lib/rules/standing";
@@ -23,7 +34,7 @@ function timeLeftLabel(end: Date) {
   if (days >= 2) return `${days} days left`;
   if (days === 1) return `1 day, ${hours} hours left`;
   if (hours >= 1) return `${hours} hours left`;
-  return minutes > 0 ? `${minutes} minutes left` : "Month closed";
+  return minutes > 0 ? `${minutes} minutes left` : "Closed";
 }
 
 function formatJokers(n: number) {
@@ -32,26 +43,29 @@ function formatJokers(n: number) {
 
 const birds = (n: number) => `${n} ${n === 1 ? "bird" : "birds"}`;
 
-/** What month-end would do with today's numbers, in one sentence. */
-function standingLine(s: Standing, threshold: number, monthName: string, maxEmptyMonths: number | null) {
+/** What period-end would do with today's numbers, in one sentence. */
+function standingLine(s: Standing, threshold: number, periodName: string, noun: string, maxEmptyPeriods: number | null) {
   switch (s.kind) {
     case "safe":
-      return { tone: "ok", text: `Safe for ${monthName}: you have the ${threshold} needed to stay in.` };
+      return { tone: "ok", text: `Safe for ${periodName}: you have the ${threshold} needed to stay in.` };
     case "covered":
       return {
         tone: "ok",
-        text: `${birds(s.shortfall)} short of the ${threshold} needed to stay in. Your jokers cover that at month-end, one per missing bird.`,
+        text: `${birds(s.shortfall)} short of the ${threshold} needed to stay in. Your jokers cover that at ${noun}-end, one per missing bird.`,
       };
     case "at-risk":
       return {
         tone: "alarm",
         text:
-          s.reason === "empty-months"
-            ? `${maxEmptyMonths} months in a row with no birds ends your season, jokers or not. Twitch ${birds(s.birdsToSafety)} to stay in.`
+          s.reason === "empty-periods"
+            ? `${maxEmptyPeriods} ${noun}s in a row with no birds ends your season, jokers or not. Twitch ${birds(s.birdsToSafety)} to stay in.`
             : `${birds(s.shortfall)} short of the ${threshold} needed, and your jokers don't cover it. Twitch ${birds(s.birdsToSafety)} more to stay in.`,
       };
     case "exempt":
-      return { tone: "ok", text: "Your first month doesn't count towards elimination. From next month you need the monthly target, or jokers for the gap." };
+      return {
+        tone: "ok",
+        text: `Your first ${noun} doesn't count towards elimination. From next ${noun} you need the ${noun}ly target, or jokers for the gap.`,
+      };
     case "out":
       return { tone: "soft", text: "You're out of this season's challenge. You can still follow everyone in Sightings." };
   }
@@ -66,46 +80,53 @@ export default function TodayPage() {
 }
 
 async function Today() {
-  await connection(); // the current month depends on the clock
+  await connection(); // the current period depends on the clock
   const user = await requirePlayer();
-  const settings = await getSettings();
-  const current = getChallengeMonth(new Date(), settings.timezone);
+  const { settings, kindOf } = await getCalendar();
+  const now = new Date();
+  // golden birds and check-ins are monthly; the tally, target and jokers run on the period
+  const current = getChallengeMonth(now, settings.timezone);
+  const period = getChallengePeriod(now, kindOf, settings.timezone);
+  const kind = kindAt(kindOf, period.year);
+  const noun = periodNoun(kind);
   const checkInMonth = openCheckInMonth({ deadlineDay: settings.checkInDeadlineDay, timeZone: settings.timezone });
   const checkInKey = checkInMonth && { userId_year_month: { userId: user.id, ...checkInMonth } };
+  const bonusKey = checkInMonth && { userId_year_period: { userId: user.id, ...bonusPeriodFor(checkInMonth, kindOf) } };
   const [rules, snapshot, standings, golden, checkIn, checkInJokers] = await Promise.all([
-    getMonthRules(current),
-    getMonthSnapshot(user.id, current),
-    getStandings(current, user.id),
+    getPeriodRules(period, kind),
+    getPeriodSnapshot(user.id, period),
+    getStandings(period, kind, user.id),
     getGoldenBirdsFor(user.id, current),
     checkInKey ? db.monthlyCheckIn.findUnique({ where: checkInKey, select: { id: true } }) : null,
-    checkInKey ? db.userJoker.findUnique({ where: checkInKey, select: { bonusJokers: true } }) : null,
+    bonusKey ? db.userJoker.findUnique({ where: bonusKey, select: { bonusJokers: true } }) : null,
   ]);
   const checkInDone = Boolean(checkIn);
   const monthName = MONTHS.format(new Date(Date.UTC(current.year, current.month - 1, 15)));
+  const periodName = periodLabel(period, kind);
   const remaining = Math.max(0, rules.maxBirds - snapshot.birdCount);
   const standing = standings.players[0].standing;
-  const line = standingLine(standing, standings.threshold, monthName, settings.maxEmptyMonths);
+  const line = standingLine(standing, standings.threshold, kind === "MONTHLY" ? monthName : "this week", noun, settings.maxEmptyPeriods);
   const photoProof = current.year >= PHOTO_PROOF_FROM_SEASON;
 
   return (
     <div className="space-y-10">
       <header>
-        <p className="text-ink-soft">{timeLeftLabel(monthEnd(current, settings.timezone))}</p>
-        <h1 className="text-3xl font-semibold">{monthName}</h1>
+        <p className="text-ink-soft">{timeLeftLabel(periodEnd(period, kind, settings.timezone))}</p>
+        <h1 className="text-3xl font-semibold">{periodName}</h1>
       </header>
 
       <InstallHint />
 
       <section aria-labelledby="tally-heading" className="space-y-4">
         <h2 id="tally-heading" className="sr-only">
-          This month
+          This {noun}
         </h2>
         <Tally count={snapshot.birdCount} cap={rules.maxBirds} />
         <p className="text-lg">
           <span className="font-display text-2xl font-semibold">{snapshot.birdCount}</span>
           <span className="text-ink-soft"> of {rules.maxBirds} birds</span>
         </p>
-        {remaining > 0 && standing.kind !== "out" && <p className="-mt-3 text-ink-soft">{remaining} to go before month-end</p>}
+        {remaining > 0 && standing.kind !== "out" && <p className="-mt-3 text-ink-soft">{remaining} to go before {noun}-end</p>}
         <p
           className={`max-w-prose rounded-xl px-4 py-3 ${
             line.tone === "alarm" ? "border-2 border-alarm font-semibold" : line.tone === "ok" ? "bg-paper-sunk" : "bg-paper-sunk text-ink-soft"
@@ -118,7 +139,7 @@ async function Today() {
             href="/twitch"
             className="inline-flex min-h-12 items-center rounded-full bg-roller px-6 font-semibold text-roller-ink"
           >
-            Twitch your first bird of {monthName}
+            Twitch your first bird of {kind === "MONTHLY" ? monthName : "the week"}
           </Link>
         ) : (
           remaining > 0 && (
@@ -195,9 +216,9 @@ async function Today() {
           <span className="font-display text-2xl font-semibold text-lilac">{formatJokers(snapshot.spendable)}</span>{" "}
           ready to use
         </p>
-        {snapshot.earningThisMonth > 0 && (
+        {snapshot.earningThisPeriod > 0 && (
           <p className="text-ink-soft">
-            +{formatJokers(snapshot.earningThisMonth)} earned in {monthName}, usable from next month
+            +{formatJokers(snapshot.earningThisPeriod)} earned {kind === "MONTHLY" ? `in ${monthName}` : "this week"}, usable from next {noun}
           </p>
         )}
       </section>

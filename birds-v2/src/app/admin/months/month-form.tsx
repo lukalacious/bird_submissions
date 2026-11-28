@@ -73,16 +73,25 @@ interface Props {
   monthLabel: string;
   defaults: { maxBirds: number; threshold: number };
   overrides: { maxBirds: number | null; threshold: number | null };
+  /** false in a weekly season: month caps don't apply, only golden birds */
+  capsApply?: boolean;
   golden: string[];
   species: Species[];
 }
 
-export function MonthForm({ year, month, monthLabel, defaults, overrides, golden, species }: Props) {
+export function MonthForm({ year, month, monthLabel, defaults, overrides, golden, species, capsApply = true }: Props) {
   const [state, action, pending] = useActionState(saveMonth, null);
   return (
     <form action={action} key={`${year}-${month}`} className="space-y-8">
       <input type="hidden" name="year" value={year} />
       <input type="hidden" name="month" value={month} />
+      {!capsApply ? (
+        <p className="max-w-prose text-ink-soft">
+          This is a weekly season, so {monthLabel} has no bird target of its own. Set the weekly numbers in Settings.
+          <input type="hidden" name="maxBirds" value="" />
+          <input type="hidden" name="threshold" value="" />
+        </p>
+      ) : (
       <div className="grid gap-6 sm:grid-cols-2">
         <label className="block space-y-1">
           <span className="block font-semibold">Birds allowed in {monthLabel}</span>
@@ -95,6 +104,7 @@ export function MonthForm({ year, month, monthLabel, defaults, overrides, golden
           <input type="number" name="threshold" min={0} max={31} defaultValue={overrides.threshold ?? ""} className="block min-h-12 w-32 rounded-xl border border-rule bg-paper-raised px-4" />
         </label>
       </div>
+      )}
       <SpeciesPicker name="golden" label="Golden birds" all={species} initial={golden} />
       <p className="text-sm text-ink-soft">
         Players prove a golden bird with a photo; each proven golden bird is 1 bonus joker (max 5). No golden birds = no photos that month.
