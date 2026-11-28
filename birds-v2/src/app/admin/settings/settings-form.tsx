@@ -8,6 +8,8 @@ export interface SettingsValues {
   periodKind: "MONTHLY" | "WEEKLY";
   /** the season has started: monthly/weekly is fixed */
   periodLocked: boolean;
+  /** last day the choice can change, e.g. "Sun, 3 January" */
+  locksOn: string;
   maxBirdsPerPeriod: number;
   eliminationThreshold: number;
   graceHours: number;
@@ -49,7 +51,7 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
           <legend className="font-semibold">Periods</legend>
           {values.periodLocked ? (
             <p className="max-w-prose text-ink-soft">
-              {values.currentYear} is {values.periodKind === "MONTHLY" ? "monthly" : "weekly"}. The season has started and has birds logged, so this
+              {values.currentYear} is {values.periodKind === "MONTHLY" ? "monthly" : "weekly"}. The season&apos;s first week is over, so this
               can&apos;t change until next season.
             </p>
           ) : (
@@ -77,7 +79,8 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
           )}
           {!values.periodLocked && (
             <p className="max-w-prose text-sm text-ink-soft">
-              Fixed once the season has started and the first bird is logged: birds, jokers and eliminations are all counted per period.
+              Can be changed until the end of the season&apos;s first week ({values.locksOn}), then fixed for the season: birds, jokers and
+              eliminations are all counted per period.
             </p>
           )}
         </fieldset>

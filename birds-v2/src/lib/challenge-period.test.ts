@@ -14,6 +14,8 @@ import {
   periodsInSeason,
   periodStart,
   previousPeriod,
+  isSeasonKindLocked,
+  seasonKindLocksAt,
   seasonStarted,
 } from "./challenge-time";
 
@@ -209,5 +211,25 @@ describe("openPeriods with a grace longer than the next period", () => {
       { year: 2027, period: 4 },
       { year: 2027, period: 3 },
     ]);
+  });
+});
+
+describe("season kind lock", () => {
+  it("locks at the end of the first week: Monday 4 Jan 2027 00:00 SAST", () => {
+    expect(seasonKindLocksAt(2027)).toEqual(utc("2027-01-03T22:00:00"));
+    expect(isSeasonKindLocked(2027, utc("2026-12-31T08:00:00"))).toBe(false);
+    expect(isSeasonKindLocked(2027, utc("2027-01-03T21:59:59"))).toBe(false);
+    expect(isSeasonKindLocked(2027, utc("2027-01-03T22:00:00"))).toBe(true);
+  });
+
+  it("is a full first week when 1 Jan is a Monday (2029)", () => {
+    expect(seasonKindLocksAt(2029)).toEqual(utc("2029-01-07T22:00:00"));
+  });
+
+  it("needs no re-filing: every day of week 1 is period 1 as a month too", () => {
+    for (const day of [1, 2, 3]) {
+      expect(periodOfDay({ year: 2027, month: 1, day }, "WEEKLY").period).toBe(1);
+      expect(periodOfDay({ year: 2027, month: 1, day }, "MONTHLY").period).toBe(1);
+    }
   });
 });

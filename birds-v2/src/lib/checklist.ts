@@ -18,10 +18,16 @@ export interface ChecklistBird {
   group: string | null;
 }
 
+/**
+ * Cached for minutes, not days: a staging rebuild or the cutover import
+ * replaces the regions (and adds World) without telling the app, and a stale
+ * answer here decides which bird list Twitch shows. Bird lists themselves are
+ * keyed by region id, so a new region is never served from an old entry.
+ */
 export async function getRegions() {
   "use cache";
   cacheTag(REFERENCE_TAG);
-  cacheLife("days");
+  cacheLife("minutes");
   return db.region.findMany({ select: { id: true, name: true, label: true }, orderBy: { label: "asc" } });
 }
 
