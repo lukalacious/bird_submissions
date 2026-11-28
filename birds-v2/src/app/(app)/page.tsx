@@ -23,7 +23,11 @@ import { getGoldenBirdsFor } from "@/lib/checklist";
 import { PHOTO_PROOF_FROM_SEASON } from "@/lib/rules/check-in-bonus";
 import type { Standing } from "@/lib/rules/standing";
 import { getStandings } from "@/lib/standing";
-import { Check, Camera, Circle } from "lucide-react";
+import { getFeed } from "@/lib/sightings";
+import { highlights } from "@/lib/outings";
+import { Avatar } from "@/components/avatar";
+import { TimeAgo } from "@/components/time-ago";
+import { Check, Camera, ChevronRight, Circle } from "lucide-react";
 
 export const metadata = { title: "Today" };
 
@@ -92,14 +96,17 @@ async function Today() {
   const checkInMonth = openCheckInMonth({ deadlineDay: settings.checkInDeadlineDay, timeZone: settings.timezone });
   const checkInKey = checkInMonth && { userId_year_month: { userId: user.id, ...checkInMonth } };
   const bonusKey = checkInMonth && { userId_year_period: { userId: user.id, ...bonusPeriodFor(checkInMonth, kindOf) } };
-  const [rules, snapshot, standings, golden, checkIn, checkInJokers] = await Promise.all([
+  const [rules, snapshot, standings, golden, checkIn, checkInJokers, feed] = await Promise.all([
     getPeriodRules(period, kind),
     getPeriodSnapshot(user.id, period),
     getStandings(period, kind, user.id),
     getGoldenBirdsFor(user.id, current),
     checkInKey ? db.monthlyCheckIn.findUnique({ where: checkInKey, select: { id: true } }) : null,
     bonusKey ? db.userJoker.findUnique({ where: bonusKey, select: { bonusJokers: true } }) : null,
+    getFeed(),
   ]);
+  // what clubmates have been up to: the way into Sightings
+  const clubLatest = feed.filter((o) => o.userId !== user.id).slice(0, 3);
   const checkInDone = Boolean(checkIn);
   const monthName = MONTHS.format(new Date(Date.UTC(current.year, current.month - 1, 15)));
   const periodName = periodLabel(period, kind);
@@ -182,6 +189,43 @@ async function Today() {
                 </span>
               </li>
             ))}
+          </ul>
+        </section>
+      )}
+
+      {clubLatest.length > 0 && (
+        <section aria-labelledby="club-heading" className="space-y-3">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 id="club-heading" className="text-xl font-semibold">
+              From the club
+            </h2>
+            <Link href="/sightings" className="flex min-h-11 items-center gap-1 font-semibold text-roller">
+              All sightings <ChevronRight aria-hidden className="size-5" />
+            </Link>
+          </div>
+          <ul className="divide-y divide-rule rounded-2xl border border-rule bg-paper-raised">
+            {clubLatest.map((o) => {
+              const top = highlights(o.birds)[0];
+              return (
+                <li key={o.id} className="flex items-center gap-3 px-4 py-3">
+                  <Avatar name={o.playerName} image={o.playerImage} />
+                  <p className="min-w-0 flex-1 leading-snug">
+                    <span className="font-semibold">{o.playerName.split(" ")[0]}</span>{" "}
+                    {o.birds.length === 1 ? (
+                      <>twitched {top.name}</>
+                    ) : (
+                      <>
+                        twitched {o.birds.length} birds, {top.name} among them
+                      </>
+                    )}
+                    <span className="block text-sm text-ink-soft first-letter:uppercase">
+                      {top.isGolden ? "Golden bird · " : top.isClubFirst ? "Club first · " : top.isLifer ? "Lifer · " : ""}
+                      <TimeAgo iso={o.at} />
+                    </span>
+                  </p>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

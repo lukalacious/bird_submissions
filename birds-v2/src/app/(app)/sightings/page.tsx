@@ -1,19 +1,21 @@
-import { MediaImage } from "@/components/media-image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { Camera, ChevronLeft, ChevronRight } from "lucide-react";
 import { PhotoWall } from "@/components/photo-wall";
 import { SpeciesList } from "@/components/species-list";
-import { TimeAgo } from "@/components/time-ago";
+import { Avatar } from "@/components/avatar";
 import { requirePlayer } from "@/lib/dal";
+import { db } from "@/lib/db";
 import { getChallengeMonth, periodShortLabel } from "@/lib/challenge-time";
 import { getRegions } from "@/lib/checklist";
-import { previewNames } from "@/lib/outings";
 import { neighbours, parsePeriod, periodParam, type Period } from "@/lib/period";
-import { getClubJokers, getFeed, getGallery, getLeaderboard, getRegionsSeen, getSpeciesSeen } from "@/lib/sightings";
+import { rivalryLine } from "@/lib/rivalry";
+import { getClubJokers, getClubPulse, getFeed, getGallery, getLeaderboard, getRecentSpecies, getRegionsSeen, getSpeciesGraph, getSpeciesSeen } from "@/lib/sightings";
 import { getSeasonKinds, getSettings } from "@/lib/settings";
 import { WORLD_REGION } from "@/lib/world-list";
+import { FeedList, type FeedOuting } from "./feed";
+import { SpeciesGraphView } from "./species-graph";
 
 export const metadata = { title: "Sightings" };
 
@@ -35,11 +37,12 @@ const jokers = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 type Search = Pick<PageProps<"/sightings">, "searchParams">;
 
-function href(tab: Tab, params: { m?: string; region?: string } = {}) {
+function href(tab: Tab, params: { m?: string; region?: string; view?: string } = {}) {
   const q = new URLSearchParams();
   if (tab !== "latest") q.set("tab", tab);
   if (params.m) q.set("m", params.m);
   if (params.region) q.set("region", params.region);
+  if (params.view) q.set("view", params.view);
   const qs = q.toString();
   return qs ? `/sightings?${qs}` : "/sightings";
 }
@@ -90,14 +93,14 @@ async function SightingsTabs({ searchParams }: Search) {
 }
 
 /** "‹ October | November 2026 | ›" — steps through months or seasons, never into the future. */
-function PeriodNav({ tab, period, current, region }: { tab: Tab; period: Period; current: { year: number; month: number }; region?: string }) {
+function PeriodNav({ tab, period, current, region, view }: { tab: Tab; period: Period; current: { year: number; month: number }; region?: string; view?: string }) {
   const { prev, next } = neighbours(period, current);
   const arrow = "flex size-11 items-center justify-center rounded-full border border-rule";
   const label = (p: Period) => (p.kind === "season" ? `${p.year} season` : `${monthName(p.month)} ${p.year}`);
   return (
     <div className="flex items-center justify-between gap-2">
       {prev ? (
-        <Link href={href(tab, { m: periodParam(prev), region })} aria-label={`Earlier: ${label(prev)}`} className={arrow}>
+        <Link href={href(tab, { m: periodParam(prev), region, view })} aria-label={`Earlier: ${label(prev)}`} className={arrow}>
           <ChevronLeft aria-hidden className="size-5" />
         </Link>
       ) : (
@@ -105,7 +108,7 @@ function PeriodNav({ tab, period, current, region }: { tab: Tab; period: Period;
       )}
       <h2 className="text-xl font-semibold">{label(period)}</h2>
       {next ? (
-        <Link href={href(tab, { m: periodParam(next), region })} aria-label={`Later: ${label(next)}`} className={arrow}>
+        <Link href={href(tab, { m: periodParam(next), region, view })} aria-label={`Later: ${label(next)}`} className={arrow}>
           <ChevronRight aria-hidden className="size-5" />
         </Link>
       ) : (
@@ -142,35 +145,41 @@ async function currentMonth() {
 
 async function Species({ searchParams }: Search) {
   await requirePlayer();
-  const [{ m, region: regionRaw }, current, allRegions] = await Promise.all([searchParams, currentMonth(), getRegions()]);
+  const [{ m, region: regionRaw, view: viewRaw }, current, allRegions, settings] = await Promise.all([searchParams, currentMonth(), getRegions(), getSettings()]);
   const period = parsePeriod(m, current);
+  // the graph is the same sightings as the list, drawn as dots that grow
+  const view = viewRaw === "graph" ? "graph" : undefined;
   // only the regions this period actually has sightings in; one region (the
   // World list, from 2027) means no filter, and an old ?region= link is ignored
   const seen = new Set(await getRegionsSeen(period));
   const regions = allRegions.filter((r) => seen.has(r.id));
   const region = regions.length > 1 ? (regions.find((r) => r.name === regionRaw) ?? null) : null;
-  const summary = await getSpeciesSeen(period, region?.id ?? null);
+  const [summary, graph] = await Promise.all([
+    getSpeciesSeen(period, region?.id ?? null),
+    view === "graph" ? getSpeciesGraph(period, region?.id ?? null) : null,
+  ]);
   const mParam = periodParam(period);
   const thisSeason: Period = { kind: "season", year: period.year };
   const thisMonth: Period =
     period.kind === "month" ? period : { kind: "month", year: period.year, month: period.year === current.year ? current.month : 12 };
+  const keep = { region: region?.name, view };
 
   return (
     <div className="space-y-4">
-      <PeriodNav tab="species" period={period} current={current} region={region?.name} />
+      <PeriodNav tab="species" period={period} current={current} region={region?.name} view={view} />
       <Chips
         label="Month or season"
         items={[
-          { href: href("species", { m: periodParam(thisMonth), region: region?.name }), label: "One month", active: period.kind === "month" },
-          { href: href("species", { m: periodParam(thisSeason), region: region?.name }), label: "Whole season", active: period.kind === "season" },
+          { href: href("species", { m: periodParam(thisMonth), ...keep }), label: "One month", active: period.kind === "month" },
+          { href: href("species", { m: periodParam(thisSeason), ...keep }), label: "Whole season", active: period.kind === "season" },
         ]}
       />
       {regions.length > 1 && (
         <Chips
           label="Region"
           items={[
-            { href: href("species", { m: mParam }), label: "All regions", active: !region },
-            ...regions.map((r) => ({ href: href("species", { m: mParam, region: r.name }), label: r.label, active: region?.id === r.id })),
+            { href: href("species", { m: mParam, view }), label: "All regions", active: !region },
+            ...regions.map((r) => ({ href: href("species", { m: mParam, region: r.name, view }), label: r.label, active: region?.id === r.id })),
           ]}
         />
       )}
@@ -186,7 +195,30 @@ async function Species({ searchParams }: Search) {
           </div>
         ))}
       </dl>
-      <SpeciesList key={`${mParam}:${region?.id ?? "all"}`} rows={summary.rows} periodLabel={periodLabel(period)} />
+      <nav aria-label="List or graph" className="grid grid-cols-2 gap-1 rounded-xl bg-paper-sunk p-1">
+        {(
+          [
+            ["List", undefined],
+            ["Graph", "graph"],
+          ] as const
+        ).map(([label, v]) => (
+          <Link
+            key={label}
+            href={href("species", { m: mParam, region: region?.name, view: v })}
+            aria-current={view === v ? "true" : undefined}
+            className={`flex min-h-11 items-center justify-center rounded-lg text-sm font-semibold ${
+              view === v ? "bg-paper-raised text-ink shadow-sm" : "text-ink-soft"
+            }`}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+      {graph ? (
+        <SpeciesGraphView key={`${mParam}:${region?.id ?? "all"}`} graph={graph} timeZone={settings.timezone} periodLabel={periodLabel(period)} />
+      ) : (
+        <SpeciesList key={`${mParam}:${region?.id ?? "all"}`} rows={summary.rows} periodLabel={periodLabel(period)} />
+      )}
     </div>
   );
 }
@@ -247,68 +279,111 @@ async function ClubJokers({ searchParams }: Search) {
   );
 }
 
+const DAY_KEY = (timeZone: string) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+const DAY_LABEL = (timeZone: string) => new Intl.DateTimeFormat("en-ZA", { timeZone, weekday: "long", day: "numeric", month: "long" });
+const HOUR = 3_600_000;
+const WEEK = 7 * 24 * HOUR;
+
 async function Feed() {
-  await requirePlayer();
-  const outings = await getFeed();
-  if (outings.length === 0) return <p className="text-ink-soft">Nobody has twitched anything yet. Be first.</p>;
+  const me = await requirePlayer();
+  await connection(); // "today" and "this week" are request-time
+  const settings = await getSettings();
+  const now = new Date();
+  const current = getChallengeMonth(now, settings.timezone);
+  // rounded to the hour, so the cached week numbers are shared by everyone for that hour
+  const weekAgo = new Date(Math.floor((now.getTime() - WEEK) / HOUR) * HOUR).toISOString();
+
+  const [outings, pulse, table, recent, mine, status] = await Promise.all([
+    getFeed(),
+    getClubPulse(current.year, weekAgo),
+    getLeaderboard(current),
+    getRecentSpecies(current.year, weekAgo),
+    db.submission.findMany({ where: { userId: me.id, year: current.year, speciesId: { not: null } }, select: { speciesId: true } }),
+    db.userChallengeStatus.findUnique({ where: { userId_year: { userId: me.id, year: current.year } }, select: { isEliminated: true } }),
+  ]);
+
+  const key = DAY_KEY(settings.timezone);
+  const label = DAY_LABEL(settings.timezone);
+  const today = key.format(now);
+  const yesterday = key.format(new Date(now.getTime() - 24 * HOUR));
+  const dayOf = (iso: string) => {
+    const k = key.format(new Date(iso));
+    return k === today ? "Today" : k === yesterday ? "Yesterday" : label.format(new Date(iso));
+  };
+  const feed: FeedOuting[] = outings.map((o) => ({
+    ...o,
+    day: dayOf(o.at),
+    // everyone's on the World list from 2027; only older, regional twitches name a region
+    regionLabel: o.region !== WORLD_REGION.label ? o.region : null,
+  }));
+
+  const have = new Set(mine.map((m) => m.speciesId));
+  const wanted = status?.isEliminated
+    ? []
+    : recent.filter((r) => !have.has(r.speciesId) && r.observers.some((o) => o.userId !== me.id)).slice(0, 8);
+  const nudge = rivalryLine(table, me.id, monthName(current.month));
+
   return (
-    <ul className="divide-y divide-rule rounded-2xl border border-rule bg-paper-raised">
-      {outings.map((o) => {
-        const photos = o.birds.filter((b) => b.photoUrl);
-        const many = o.birds.length > 1;
-        return (
-          <li key={o.id} className="flex items-start gap-3 px-4 py-3">
-            {o.playerImage ? (
-              <MediaImage src={o.playerImage} alt="" width={40} height={40} className="size-10 rounded-full" />
-            ) : (
-              <span aria-hidden className="size-10 shrink-0 rounded-full bg-paper-sunk" />
-            )}
-            <div className="min-w-0 flex-1">
-              <p>
-                <span className="font-semibold">{o.playerName}</span> twitched{" "}
-                <span className="font-semibold">{many ? `${o.birds.length} birds` : o.birds[0].name}</span>
-                {o.lifers > 0 && (
-                  <span className="ml-1 text-sm text-lilac">{many ? `${o.lifers} lifer${o.lifers === 1 ? "" : "s"}` : "lifer"}</span>
-                )}
-                <span className="block text-sm text-ink-soft first-letter:uppercase">
-                  {/* everyone's on the World list from 2027; only older, regional twitches name a region */}
-                  {o.region !== WORLD_REGION.label && `${o.region}, `}
-                  <TimeAgo iso={o.at} />
-                </span>
-              </p>
-              {many && (
-                <details className="group mt-1">
-                  <summary className="flex min-h-11 cursor-pointer items-center text-sm text-ink-soft group-open:font-semibold group-open:text-ink">
-                    <span className="group-open:hidden">{previewNames(o.birds.map((b) => b.name))}</span>
-                    <span className="hidden group-open:inline">All {o.birds.length} birds</span>
-                  </summary>
-                  <ul className="columns-1 gap-x-6 pb-1 text-sm sm:columns-2">
-                    {o.birds.map((b) => (
-                      <li key={b.id} className="break-inside-avoid py-0.5">
-                        {b.name}
-                        {b.isLifer && <span className="ml-1 text-lilac">lifer</span>}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
+    <div className="space-y-6">
+      <section aria-labelledby="pulse-heading" className="space-y-3 rounded-2xl bg-paper-sunk p-4">
+        <h2 id="pulse-heading" className="font-sans text-sm font-semibold tracking-wide text-ink-soft uppercase">
+          The club, last 7 days
+        </h2>
+        <dl className="grid grid-cols-3 gap-2">
+          {(
+            [
+              ["Birds logged", pulse.birds],
+              ["Players out", pulse.players],
+              ["Club firsts", pulse.clubFirsts],
+            ] as const
+          ).map(([term, n]) => (
+            <div key={term}>
+              <dd className="font-display text-3xl leading-none font-semibold tabular-nums">{n}</dd>
+              <dt className="mt-1 text-sm text-ink-soft">{term}</dt>
             </div>
-            {photos.length > 0 && (
-              <div className="flex shrink-0 items-center gap-1">
-                <MediaImage
-                  src={photos[0].photoUrl!}
-                  alt={`${o.playerName}'s ${photos[0].name}`}
-                  width={56}
-                  height={56}
-                  className="size-14 rounded-lg object-cover"
-                />
-                {photos.length > 1 && <span className="text-sm text-ink-soft">+{photos.length - 1}</span>}
-              </div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+          ))}
+        </dl>
+        <p className="text-sm text-ink-soft">
+          {pulse.seasonSpecies} species between us in the {current.year} season.
+        </p>
+        {nudge && (
+          <Link href={href("table")} className="flex min-h-11 items-center justify-between gap-3 rounded-xl bg-paper-raised px-4 py-2 font-semibold">
+            <span>{nudge}</span>
+            <ChevronRight aria-hidden className="size-5 shrink-0 text-roller" />
+          </Link>
+        )}
+      </section>
+
+      {wanted.length > 0 && (
+        <section aria-labelledby="wanted-heading" className="space-y-2">
+          <h2 id="wanted-heading" className="text-xl font-semibold">
+            Seen this week, not on your list
+          </h2>
+          <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
+            {wanted.map((w) => (
+              <li key={w.speciesId} className="w-44 shrink-0 snap-start">
+                <Link
+                  href={`/twitch?q=${encodeURIComponent(w.name)}`}
+                  className="flex h-full min-h-24 flex-col justify-between gap-2 rounded-2xl border border-rule bg-paper-raised p-3"
+                >
+                  <span className="leading-snug font-semibold">{w.name}</span>
+                  <span className="text-sm text-ink-soft">
+                    {w.observers[0].name.split(" ")[0]}
+                    {w.observers.length > 1 && ` + ${w.observers.length - 1} more`}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {feed.length === 0 ? (
+        <p className="text-ink-soft">Nobody has twitched anything yet. Be first.</p>
+      ) : (
+        <FeedList outings={feed} meId={me.id} />
+      )}
+    </div>
   );
 }
 
@@ -319,37 +394,66 @@ async function Leaderboard({ searchParams }: Search) {
   const month = parsed.kind === "month" ? { year: parsed.year, month: parsed.month } : current;
   const rows = await getLeaderboard(month);
   const monthLabel = monthName(month.month);
+  const best = Math.max(1, ...rows.map((r) => r.monthBirds));
+  const medals = ["bg-weaver text-weaver-on", "bg-paper-sunk text-ink", "bg-paper-sunk text-ink"];
 
   return (
     <div className="space-y-4">
       <PeriodNav tab="table" period={{ kind: "month", ...month }} current={current} />
       {rows.length === 0 && <p className="text-ink-soft">Nobody has twitched anything this season yet.</p>}
       <div className="overflow-x-auto">
-      <table className="w-full text-left">
-        <caption className="sr-only">Standings for {monthLabel} {month.year}</caption>
-        <thead className="text-sm text-ink-soft">
-          <tr>
-            <th scope="col" className="py-2 pr-2 font-semibold">#</th>
-            <th scope="col" className="py-2 pr-2 font-semibold">Player</th>
-            <th scope="col" className="py-2 pr-2 text-right font-semibold">{monthLabel}</th>
-            <th scope="col" className="py-2 text-right font-semibold">Season</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-rule">
-          {rows.map((r, i) => (
-            <tr key={r.userId} className={r.userId === me.id ? "bg-roller-wash" : r.isEliminated ? "text-ink-soft" : ""}>
-              <td className="py-2 pr-2 tabular-nums">{r.isEliminated ? "" : i + 1}</td>
-              <td className="py-2 pr-2">
-                {r.name}
-                {r.userId === me.id && <span className="sr-only"> (you)</span>}
-                {r.isEliminated && <span className="ml-2 text-sm">out</span>}
-              </td>
-              <td className="py-2 pr-2 text-right font-semibold tabular-nums">{r.monthBirds}</td>
-              <td className="py-2 text-right tabular-nums">{r.seasonBirds}</td>
+        <table className="w-full text-left">
+          <caption className="sr-only">
+            Standings for {monthLabel} {month.year}
+          </caption>
+          <thead className="text-sm text-ink-soft">
+            <tr>
+              <th scope="col" className="py-2 pr-2 font-semibold">#</th>
+              <th scope="col" className="py-2 pr-2 font-semibold">Player</th>
+              <th scope="col" className="py-2 pr-2 text-right font-semibold">{monthLabel}</th>
+              <th scope="col" className="py-2 pr-2 text-right font-semibold">Season</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-rule">
+            {rows.map((r, i) => {
+              const isMe = r.userId === me.id;
+              return (
+                <tr key={r.userId} className={isMe ? "bg-roller-wash" : r.isEliminated ? "text-ink-soft" : ""}>
+                  <td className="w-11 py-2 pr-2 pl-2 tabular-nums">
+                    {r.isEliminated ? (
+                      ""
+                    ) : i < 3 && r.monthBirds > 0 ? (
+                      <span className={`flex size-7 items-center justify-center rounded-full text-sm font-semibold ${medals[i]}`}>{i + 1}</span>
+                    ) : (
+                      <span className="flex size-7 items-center justify-center">{i + 1}</span>
+                    )}
+                  </td>
+                  <td className="py-2 pr-2">
+                    <span className="flex items-center gap-2">
+                      <Avatar name={r.name} image={r.image} size="sm" />
+                      <span className="min-w-0 flex-1">
+                        <span className={`block leading-tight ${isMe ? "font-semibold" : ""}`}>
+                          {r.name}
+                          {isMe && <span className="sr-only"> (you)</span>}
+                          {r.isEliminated && <span className="ml-2 text-sm">out</span>}
+                        </span>
+                        {/* how close to the month's leader, at a glance */}
+                        <span aria-hidden className="mt-1 block h-1.5 rounded-full bg-paper-sunk">
+                          <span
+                            className={`block h-full rounded-full ${r.isEliminated ? "bg-rule" : "bg-roller"}`}
+                            style={{ width: `${Math.round((r.monthBirds / best) * 100)}%` }}
+                          />
+                        </span>
+                      </span>
+                    </span>
+                  </td>
+                  <td className="py-2 pr-2 text-right font-semibold tabular-nums">{r.monthBirds}</td>
+                  <td className="py-2 pr-2 text-right tabular-nums">{r.seasonBirds}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );

@@ -17,15 +17,15 @@ const DEADLINE = new Intl.DateTimeFormat("en-ZA", {
   timeZone: "Africa/Johannesburg",
 });
 
-export default function TwitchPage() {
+export default function TwitchPage({ searchParams }: PageProps<"/twitch">) {
   return (
     <Suspense fallback={<ChecklistSkeleton />}>
-      <TwitchData />
+      <TwitchData searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function TwitchData() {
+async function TwitchData({ searchParams }: Pick<PageProps<"/twitch">, "searchParams">) {
   await connection();
   const user = await requirePlayer();
   const { settings, kindOf } = await getCalendar();
@@ -37,7 +37,8 @@ async function TwitchData() {
 
   // One bird list for everyone: the eBird world list. There is no regional
   // fallback: showing an old regional list here looks like a short world list.
-  const region = (await getRegions()).find((r) => r.name === WORLD_REGION.name);
+  const [{ q }, regions] = await Promise.all([searchParams, getRegions()]);
+  const region = regions.find((r) => r.name === WORLD_REGION.name);
   if (!region) {
     return (
       <div className="space-y-3">
@@ -79,6 +80,8 @@ async function TwitchData() {
 
   return (
     <Checklist
+      // a bird tapped in Sightings arrives as ?q=<name>, ready to add
+      initialQuery={typeof q === "string" ? q.slice(0, 80) : ""}
       userId={user.id}
       regionId={region.id}
       regionLabel={region.label}

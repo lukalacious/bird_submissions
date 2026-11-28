@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupOutings, previewNames, type OutingSighting } from "./outings";
+import { groupOutings, highlights, previewNames, type OutingSighting } from "./outings";
 
 let n = 0;
 /** a sighting added `minute` minutes into 1 Nov 2026 */
@@ -64,5 +64,28 @@ describe("previewNames", () => {
   it("lists short outings in full and counts the rest of long ones", () => {
     expect(previewNames(["A", "B", "C"])).toBe("A, B, C");
     expect(previewNames(["A", "B", "C", "D", "E"])).toBe("A, B, C and 2 more");
+  });
+});
+
+describe("feed badges", () => {
+  it("counts club firsts and carries golden and photo size onto each bird", () => {
+    const [outing] = groupOutings([
+      s(0, { bird: "Pel's Fishing-Owl", isClubFirst: true, isGolden: true, photoUrl: "https://x/p.jpg", photoWidth: 1200, photoHeight: 900 }),
+      s(1, { bird: "Hamerkop" }),
+    ]);
+    expect(outing.clubFirsts).toBe(1);
+    expect(outing.birds[1]).toMatchObject({ name: "Pel's Fishing-Owl", isGolden: true, isClubFirst: true, photoWidth: 1200 });
+    expect(outing.birds[0]).toMatchObject({ name: "Hamerkop", isGolden: false, isClubFirst: false, photoWidth: null });
+  });
+
+  it("names golden birds first, then club firsts, then lifers, then A to Z", () => {
+    const [outing] = groupOutings([
+      s(0, { bird: "Zitting Cisticola" }),
+      s(0, { bird: "Cape Teal", isLifer: true }),
+      s(0, { bird: "Hamerkop", isClubFirst: true }),
+      s(0, { bird: "Narina Trogon", isGolden: true }),
+      s(0, { bird: "African Jacana" }),
+    ]);
+    expect(highlights(outing.birds).map((b) => b.name)).toEqual(["Narina Trogon", "Hamerkop", "Cape Teal", "African Jacana", "Zitting Cisticola"]);
   });
 });

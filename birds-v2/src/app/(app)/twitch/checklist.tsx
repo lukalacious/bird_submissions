@@ -46,6 +46,8 @@ interface Props {
   isEliminated: boolean;
   /** admin on the test site, out of the real season but allowed to test */
   testingWhileOut?: boolean;
+  /** search text to start with (a bird tapped in Sightings) */
+  initialQuery?: string;
 }
 
 const MONTH_SHORT = new Intl.DateTimeFormat("en-ZA", { month: "long", timeZone: "UTC" });
@@ -61,9 +63,9 @@ const SEARCH_MODES = [
   { key: "scientific", label: "Scientific name", example: "struthio" },
 ] as const satisfies readonly { key: SearchBy; label: string; example: string }[];
 
-export function Checklist({ userId, regionId, regionLabel, birds, golden: goldenList, photoSpecies, season, months, photoMonth, isEliminated, testingWhileOut }: Props) {
+export function Checklist({ userId, regionId, regionLabel, birds, golden: goldenList, photoSpecies, season, months, photoMonth, isEliminated, testingWhileOut, initialQuery = "" }: Props) {
   const router = useRouter();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   // typing stays smooth while 11,000 names are matched
   const deferredQuery = useDeferredValue(query);
   const [storedSearchBy, setSearchBy] = useStoredState<string>("twitch-search-by", "common");
@@ -198,7 +200,7 @@ export function Checklist({ userId, regionId, regionLabel, birds, golden: golden
             </span>
           )}
           {golden.has(b.speciesId) && (
-            <span className="rounded-full bg-weaver px-2 py-0.5 text-sm font-semibold text-weaver-ink">Golden</span>
+            <span className="rounded-full bg-weaver px-2 py-0.5 text-sm font-semibold text-weaver-on">Golden</span>
           )}
           {seenIn !== undefined ? (
             <span className="text-sm text-ink-soft">Twitched in {monthName(seenIn)}</span>

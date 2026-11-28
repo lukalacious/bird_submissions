@@ -48,7 +48,7 @@ async function Queue() {
             <div className="space-y-3 p-4">
               <p>
                 <strong>{bird}</strong> by {p.user.username ?? p.user.name}, filed {MONTH.format(new Date(Date.UTC(p.year, p.month - 1, 15)))}
-                {golden ? <span className="ml-2 rounded-full bg-weaver px-2 text-sm font-semibold text-weaver-ink">golden bird proof</span> : null}
+                {golden ? <span className="ml-2 rounded-full bg-weaver px-2 text-sm font-semibold text-weaver-on">golden bird proof</span> : null}
               </p>
               {p.takenAt && <p className="text-sm text-ink-soft">Camera date: {p.takenAt.toISOString().slice(0, 10)}</p>}
               <form action={reviewPhoto} className="flex flex-wrap items-end gap-3">
