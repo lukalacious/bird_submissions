@@ -8,7 +8,6 @@ import { getJokerLedger } from "@/lib/ledger";
 import { getSeasonKinds, getSettings } from "@/lib/settings";
 import { NotificationsToggle } from "@/components/notifications-toggle";
 import { AvatarUpload } from "@/components/avatar-upload";
-import { getRegions } from "@/lib/checklist";
 import { ProfileForm } from "./profile-form";
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
@@ -29,10 +28,9 @@ export default function MePage() {
 async function Profile() {
   const user = await requirePlayer();
   // picture and name from the DB: the session keeps a copy from sign-in
-  const [accounts, me, regions] = await Promise.all([
+  const [accounts, me] = await Promise.all([
     db.account.findMany({ where: { userId: user.id }, select: { id: true, email: true, provider: true } }),
-    db.user.findUniqueOrThrow({ where: { id: user.id }, select: { image: true, name: true, username: true, defaultRegionId: true } }),
-    getRegions(),
+    db.user.findUniqueOrThrow({ where: { id: user.id }, select: { image: true, name: true, username: true } }),
   ]);
 
   return (
@@ -58,7 +56,7 @@ async function Profile() {
         <h2 id="profile-heading" className="text-xl font-semibold">
           Profile
         </h2>
-        <ProfileForm name={me.name ?? ""} username={me.username ?? ""} regionId={me.defaultRegionId ?? ""} regions={regions} />
+        <ProfileForm name={me.name ?? ""} username={me.username ?? ""} />
       </section>
 
       <section aria-labelledby="accounts-heading" className="space-y-3">

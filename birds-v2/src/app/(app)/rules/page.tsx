@@ -52,7 +52,7 @@ async function Rules() {
       title: "A bird a day",
       points: [
         `You can twitch up to ${maxBirds} birds in ${month}.`,
-        "A species counts once per season, whichever region you see it in.",
+        "A species counts once per season, wherever you see it.",
         `A bird that isn't on the list can be added by name as an unlisted bird. Unlisted birds count towards your ${noun} but not towards family jokers.`,
       ],
     },
