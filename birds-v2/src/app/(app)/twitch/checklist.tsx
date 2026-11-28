@@ -3,7 +3,7 @@
 import { useDeferredValue, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, Plus, Sparkles, X } from "lucide-react";
-import { indexBirds, searchBirds, type SearchBy } from "@/lib/bird-search";
+import { indexBirds, matchedAlias, searchBirds, type SearchBy } from "@/lib/bird-search";
 import { groupBirds, type BrowseMode } from "@/lib/bird-browse";
 import { calculateJokersFromGroup, jokerHint } from "@/lib/rules/jokers";
 import type { ChecklistBird, SeasonBird } from "@/lib/checklist";
@@ -175,6 +175,8 @@ export function Checklist({ userId, regionId, regionLabel, birds, golden: golden
   function birdRow(b: ChecklistBird, name: string, lead: "common" | "scientific" = "common") {
     const seenIn = twitchedMonth.get(b.speciesId);
     const selected = inTray.has(b.id);
+    // typed a local name? say so, or "Ring-necked Dove" for "cape turtle dove" looks like a wrong match
+    const alias = lead === "scientific" ? null : matchedAlias(b, deferredQuery);
     return (
       <li key={b.id}>
         <button
@@ -194,6 +196,7 @@ export function Checklist({ userId, regionId, regionLabel, birds, golden: golden
           ) : (
             <span className="min-w-0 flex-1">
               <span className="block font-semibold">{name}</span>
+              {alias && <span className="block truncate text-sm text-ink-soft">Also called {alias}</span>}
               <span className="block truncate text-sm text-ink-soft italic">{b.scientificName}</span>
             </span>
           )}

@@ -5,6 +5,7 @@ import { openMonths, type ChallengeMonth } from "@/lib/challenge-time";
 import { SETTINGS_TAG, getSettings } from "@/lib/settings";
 import { goldenPhotoMonth } from "@/lib/rules/golden";
 import { WORLD_REGION } from "@/lib/world-list";
+import localNames from "@/lib/local-names.json";
 
 /** Bird lists change only when an admin imports — cache for days. */
 export const REFERENCE_TAG = "reference";
@@ -16,7 +17,11 @@ export interface ChecklistBird {
   alphabeticalName: string;
   scientificName: string;
   group: string | null;
+  /** local common names (South Africa, Netherlands, USA) that differ from the eBird name */
+  aliases?: string[];
 }
+
+const LOCAL_NAMES: Record<string, string[]> = localNames;
 
 /**
  * Cached for minutes, not days: a staging rebuild or the cutover import
@@ -57,6 +62,7 @@ export async function getRegionBirds(regionId: string): Promise<ChecklistBird[]>
     alphabeticalName: b.alphabeticalName,
     scientificName: b.species.scientificName,
     group: b.species.group?.name ?? null,
+    ...(LOCAL_NAMES[b.species.scientificName] ? { aliases: LOCAL_NAMES[b.species.scientificName] } : {}),
   }));
 }
 
