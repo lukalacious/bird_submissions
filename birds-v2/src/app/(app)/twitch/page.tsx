@@ -57,19 +57,19 @@ async function TwitchData({ searchParams }: Pick<PageProps<"/twitch">, "searchPa
   ]);
 
   // During the grace window the last period may belong to last season
-  const previousSeason =
-    periods[1] && periods[1].year !== current.year ? (await getPlayerSeason(user.id, periods[1].year)).birds : [];
+  const lastSeason = periods.find((p) => p.year !== current.year);
+  const previousSeason = lastSeason ? (await getPlayerSeason(user.id, lastSeason.year)).birds : [];
 
   const open: OpenPeriod[] = periods.map((p, i) => {
     const kind = kindAt(kindOf, p.year);
     return {
-      key: i === 0 ? "current" : "previous",
+      key: i === 0 ? "current" : i === 1 ? "previous" : `${p.year}-${p.period}`,
       year: p.year,
       period: p.period,
       noun: periodNoun(kind),
       label: periodLabel(p, kind),
       cap: rules[i].maxBirds,
-      closesLabel: i === 1 ? DEADLINE.format(new Date(periodEnd(p, kind, settings.timezone).getTime() + settings.graceHours * 3_600_000)) : null,
+      closesLabel: i >= 1 ? DEADLINE.format(new Date(periodEnd(p, kind, settings.timezone).getTime() + settings.graceHours * 3_600_000)) : null,
     };
   });
   // the golden badge is this calendar month's list

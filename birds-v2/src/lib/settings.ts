@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import {
   DEFAULT_TIMEZONE,
   periodLength,
+  seasonStarted,
   type ChallengeMonth,
   type ChallengePeriod,
   type PeriodKind,
@@ -102,4 +103,21 @@ export async function getPeriodRules(p: ChallengePeriod, kind: PeriodKind) {
   if (kind === "MONTHLY") return getMonthRules({ year: p.year, month: p.period });
   const season = await getSeason(p.year);
   return resolvePeriodRules({ kind, season, days: periodLength(p, kind) });
+}
+
+/**
+ * Is a season's period kind fixed? Yes once the season has started and
+ * anything has been counted in it: a bird, a joker or a closed period, all
+ * keyed by period number. Until then switching is harmless, which matters at
+ * cutover, when the 2027 setup is saved right after the import.
+ */
+export async function isSeasonKindLocked(year: number, now: Date = new Date()): Promise<boolean> {
+  const { timezone } = await getSettings();
+  if (!seasonStarted(year, now, timezone)) return false;
+  const [bird, joker, closed] = await Promise.all([
+    db.submission.findFirst({ where: { year }, select: { id: true } }),
+    db.userJoker.findFirst({ where: { year }, select: { id: true } }),
+    db.cronRun.findFirst({ where: { year, type: "month-end" }, select: { id: true } }),
+  ]);
+  return Boolean(bird || joker || closed);
 }

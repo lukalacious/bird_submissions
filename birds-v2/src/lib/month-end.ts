@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { getChallengePeriod, isPeriodOpen, kindAt, previousPeriod, type ChallengePeriod, type Kinds } from "@/lib/challenge-time";
+import { kindAt, type ChallengePeriod, type Kinds } from "@/lib/challenge-time";
+import { periodsDue } from "@/lib/rules/period-close";
 import { planElimination } from "@/lib/rules/elimination";
 import { emptyStreak } from "@/lib/rules/standing";
 import { getCalendar, getPeriodRules, getSettings } from "@/lib/settings";
@@ -16,18 +17,15 @@ export interface PeriodEndSummary {
   newPlayers: number;
 }
 
-/**
- * Which period is ready to close: the last one (month or week), once its grace
- * window is over. The cron runs daily and calls this, so a changed grace
- * setting just works. Across a season boundary the previous period uses the
- * previous season's kind (December 2026 closes as a month in a weekly 2027).
- */
-export async function periodDueForClose(now = new Date()): Promise<{ period: ChallengePeriod; kinds: Kinds } | null> {
+/** Periods ready to close, oldest first (see rules/period-close). The cron runs daily and calls this. */
+export async function periodsDueForClose(now = new Date()): Promise<{ periods: ChallengePeriod[]; kinds: Kinds }> {
   const { kindOf, graceHours, timeZone } = await getCalendar();
-  const last = previousPeriod(getChallengePeriod(now, kindOf, timeZone), kindOf);
-  if (isPeriodOpen(last, { kind: kindOf, now, graceHours, timeZone })) return null;
-  const done = await db.cronRun.findUnique({ where: { type_year_period: { type: MONTH_END, ...last } } });
-  return done ? null : { period: last, kinds: kindOf };
+  const lastClosed = await db.cronRun.findFirst({
+    where: { type: MONTH_END },
+    orderBy: [{ year: "desc" }, { period: "desc" }],
+    select: { year: true, period: true },
+  });
+  return { periods: periodsDue({ now, kinds: kindOf, graceHours, timeZone, lastClosed }), kinds: kindOf };
 }
 
 /** Close one period for every active player. Idempotent via the CronRun lock. */

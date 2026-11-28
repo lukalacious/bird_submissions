@@ -16,7 +16,8 @@
  * - target per month = MonthlySettings threshold (else Settings);
  * - every bird short of the target costs one joker;
  * - jokers earned in a month can be spent from the next month on, oldest first;
- * - not enough jokers -> eliminated that month.
+ * - not enough jokers -> eliminated that month;
+ * - the month a player joins in is exempt.
  * November 2026 is still running, so the replay stops at October.
  */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -72,7 +73,9 @@ export function replay(data, policy) {
       const shortfall = target - birds;
       let spent = 0;
       let status = "safe";
-      if (shortfall > 0) {
+      // the period a player joins in doesn't count towards elimination (as in the app)
+      if (shortfall > 0 && m === p.j) status = "exempt";
+      else if (shortfall > 0) {
         const overCap = policy.spendCap != null && shortfall > policy.spendCap;
         const empty = policy.emptyMonthOut && birds === 0;
         if (overCap || empty || available < shortfall) {
@@ -100,8 +103,8 @@ export function replay(data, policy) {
       if (policy.bonusCap != null) bonus = Math.min(bonus, policy.bonusCap);
       const earned = status.startsWith("out") ? 0 : round(group + bonus);
       if (earned !== 0) lots.push({ month: m, left: earned });
-      // negative months (750 km penalty) eat older lots
-      if (earned < 0) settleNegative(lots);
+      // a penalty month (750 km) is a debt: it eats older jokers now and later earnings as they arrive
+      settleNegative(lots);
       let held = round(lots.reduce((s, l) => s + Math.max(0, l.left), 0));
       let lostToCap = 0;
       if (policy.bankCap != null && held > policy.bankCap) {
@@ -169,18 +172,9 @@ export const scenarios = {
   asWritten: { label: "2026 rules as written (v1 groups)", basis: "g", formula: "v1" },
   families: { label: "2026 rules with eBird families (v2 today)", basis: "f", formula: "v1" },
   A: { label: "A · Sets of five", basis: "f", formula: "per5" },
-  B: { label: "B · Monthly caps", basis: "f", formula: "v1", groupCap: 2, bonusCap: 3 },
-  C: { label: "C · Use it or lose it", basis: "f", formula: "v1", expiry: 2, spendCap: 10 },
-  D: {
-    label: "D · Balanced",
-    basis: "f",
-    formula: "per5",
-    groupCap: 2,
-    bonusRule: halveBig,
-    expiry: 3,
-    spendCap: 10,
-    emptyMonthOut: true,
-  },
+  B: { label: "B · Bank cap of 15", basis: "f", formula: "v1", bankCap: 15 },
+  C: { label: "C · Jokers expire after 3 months", basis: "f", formula: "v1", expiry: 3 },
+  D: { label: "D · Balanced", basis: "f", formula: "per5", bankCap: 15, emptyMonthOut: true },
   E: { label: "E · Bonus only", basis: "f", formula: "none", bonusRule: halveBig },
 };
 

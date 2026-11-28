@@ -191,3 +191,23 @@ describe("seasonStarted", () => {
     expect(seasonStarted(2027, utc("2026-12-31T22:00:00"))).toBe(true);
   });
 });
+
+describe("openPeriods with a grace longer than the next period", () => {
+  const kindOf = (year: number) => (year >= 2027 ? "WEEKLY" : "MONTHLY") as "WEEKLY" | "MONTHLY";
+
+  it("keeps December open in week 2 when grace outlasts the 3-day first week", () => {
+    // Monday 4 Jan 2027, 10:00 SAST; December closes 5 Jan 00:00 with 96h grace
+    expect(openPeriods({ kind: kindOf, now: utc("2027-01-04T08:00:00"), graceHours: 96 })).toEqual([
+      { year: 2027, period: 2 },
+      { year: 2027, period: 1 },
+      { year: 2026, period: 12 },
+    ]);
+  });
+
+  it("keeps last week open through a whole week of grace", () => {
+    expect(openPeriods({ kind: "WEEKLY", now: utc("2027-01-20T08:00:00"), graceHours: 168 })).toEqual([
+      { year: 2027, period: 4 },
+      { year: 2027, period: 3 },
+    ]);
+  });
+});

@@ -7,7 +7,7 @@ import { requireAdmin } from "@/lib/dal";
 import { getChallengeMonth } from "@/lib/challenge-time";
 import { sendPush } from "@/lib/push";
 import { goldenAnnouncement } from "@/lib/rules/reminders";
-import { SETTINGS_TAG, getSettings } from "@/lib/settings";
+import { SETTINGS_TAG, getSeason, getSettings } from "@/lib/settings";
 import type { ActionResult } from "@/app/(app)/twitch/actions";
 
 const optionalCount = z.union([z.literal(""), z.coerce.number().int().min(0).max(31)]);
@@ -31,15 +31,16 @@ export async function saveMonth(_prev: ActionResult | null, formData: FormData):
   if (!parsed.success) return { ok: false, error: "Some values weren't valid. Numbers must be 0–31." };
   const { year, month, maxBirds, threshold, golden } = parsed.data;
 
+  const season = await getSeason(year);
   const before = await db.specialBird.findMany({ where: { year, month, kind: "GOLDEN" }, select: { speciesId: true } });
 
   await db.$transaction(async (tx) => {
     if (maxBirds === "" && threshold === "") {
       await tx.monthlySettings.deleteMany({ where: { year, month } });
     } else {
-      const settings = await tx.settings.findUnique({ where: { id: "default" } });
+      // blank cap = this season's own default, the number the form shows
       const data = {
-        maxBirdsPerPeriod: maxBirds === "" ? (settings?.maxBirdsPerPeriod ?? 31) : maxBirds,
+        maxBirdsPerPeriod: maxBirds === "" ? season.maxBirdsPerPeriod : maxBirds,
         eliminationThreshold: threshold === "" ? null : threshold,
       };
       await tx.monthlySettings.upsert({ where: { year_month: { year, month } }, create: { year, month, ...data }, update: data });

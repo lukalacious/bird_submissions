@@ -257,12 +257,23 @@ export function isPeriodOpen(target: ChallengePeriod, opts: PeriodOpts): boolean
   return now.getTime() >= periodStart(target, kind, timeZone).getTime() && now.getTime() < closes;
 }
 
-/** Periods a player can add to right now, newest first. */
+/**
+ * Periods a player can add to right now, newest first: the current one, and
+ * each earlier one whose grace window is still running. Usually that is one
+ * or two, but a short first week (or a long grace) can leave three open:
+ * with 96 hours' grace, December 2026 is still open on Monday 4 January 2027,
+ * in week 2.
+ */
 export function openPeriods(opts: PeriodOpts): ChallengePeriod[] {
   const { kind, now = new Date(), timeZone = DEFAULT_TIMEZONE } = opts;
-  const current = getChallengePeriod(now, kind, timeZone);
-  const previous = previousPeriod(current, kind);
-  return isPeriodOpen(previous, opts) ? [current, previous] : [current];
+  const open = [getChallengePeriod(now, kind, timeZone)];
+  // grace is capped at a week in settings, so a handful of steps back is enough
+  for (let i = 0; i < 8; i++) {
+    const earlier = previousPeriod(open.at(-1)!, kind);
+    if (!isPeriodOpen(earlier, opts)) break;
+    open.push(earlier);
+  }
+  return open;
 }
 
 /**

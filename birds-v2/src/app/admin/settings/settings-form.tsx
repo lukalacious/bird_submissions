@@ -43,14 +43,14 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
     <form action={action} className="space-y-8">
       <fieldset className="space-y-6">
         <legend className="mb-4 text-xl font-semibold">Season</legend>
-        <Num name="currentYear" label="Season year" hint="To set up next season, change the year and save first." value={values.currentYear} min={2026} max={2100} />
+        <Num name="currentYear" label="Season year" hint="To set up another season, change the year and save. Its own settings then load here." value={values.currentYear} min={2026} max={2100} />
 
         <fieldset className="space-y-3">
           <legend className="font-semibold">Periods</legend>
           {values.periodLocked ? (
             <p className="max-w-prose text-ink-soft">
-              {values.currentYear} is {values.periodKind === "MONTHLY" ? "monthly" : "weekly"}. The season has started, so this can&apos;t change until
-              next season.
+              {values.currentYear} is {values.periodKind === "MONTHLY" ? "monthly" : "weekly"}. The season has started and has birds logged, so this
+              can&apos;t change until next season.
             </p>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
@@ -76,7 +76,9 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
             </div>
           )}
           {!values.periodLocked && (
-            <p className="max-w-prose text-sm text-ink-soft">Fixed from 1 January: birds, jokers and eliminations are all counted per period.</p>
+            <p className="max-w-prose text-sm text-ink-soft">
+              Fixed once the season has started and the first bird is logged: birds, jokers and eliminations are all counted per period.
+            </p>
           )}
         </fieldset>
 

@@ -14,7 +14,8 @@ import { removeBird, submitBirds } from "./actions";
 
 /** A period (month or week) the player can add birds to right now. */
 export interface OpenPeriod {
-  key: "current" | "previous";
+  /** "current", "previous", or "<year>-<period>" for an older period still in grace */
+  key: string;
   year: number;
   period: number;
   /** "month" or "week" */

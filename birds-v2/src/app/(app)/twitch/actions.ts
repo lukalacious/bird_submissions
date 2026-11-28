@@ -18,11 +18,13 @@ export type ActionResult = { ok: true; message: string } | { ok: false; error: s
  * "current" or "previous" — the actual period always comes from
  * challenge-time. Also returns the calendar month the birds are logged in.
  */
-async function resolvePeriod(target: "current" | "previous") {
+async function resolvePeriod(target: string) {
   const { kindOf, graceHours, timeZone } = await getCalendar();
   const now = new Date();
   const open = openPeriods({ kind: kindOf, now, graceHours, timeZone });
-  const period = target === "current" ? open[0] : open[1];
+  // "current", "previous", or "<year>-<period>" for an older period still in its grace window
+  const period =
+    target === "current" ? open[0] : target === "previous" ? open[1] : open.find((p) => `${p.year}-${p.period}` === target);
   if (!period) return null;
   const kind = kindAt(kindOf, period.year);
   return { period, kind, month: calendarMonthFor(period, kind, now, timeZone) };
@@ -30,7 +32,7 @@ async function resolvePeriod(target: "current" | "previous") {
 
 const SubmitInput = z.object({
   regionId: z.string().min(1),
-  target: z.enum(["current", "previous"]),
+  target: z.string().regex(/^(current|previous|\d{4}-\d{1,2})$/),
   birdIds: z.array(z.string().min(1)).max(31),
   liferBirdIds: z.array(z.string().min(1)).max(31),
   customNames: z.array(z.string().trim().min(2).max(80)).max(31),

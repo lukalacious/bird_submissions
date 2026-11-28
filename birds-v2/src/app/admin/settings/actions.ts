@@ -4,8 +4,7 @@ import { updateTag } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/dal";
-import { seasonStarted } from "@/lib/challenge-time";
-import { getSeason, getSettings, SETTINGS_TAG } from "@/lib/settings";
+import { getSeason, getSettings, isSeasonKindLocked, SETTINGS_TAG } from "@/lib/settings";
 import type { ActionResult } from "@/app/(app)/twitch/actions";
 
 const SettingsInput = z.object({
@@ -24,8 +23,13 @@ const SettingsInput = z.object({
 
 /**
  * Saves the game settings and the current season's setup (monthly or weekly,
- * birds per period, birds needed). The season's period kind can't change once
- * it has started: every bird, joker and spend is keyed by its period.
+ * birds per period, birds needed).
+ *
+ * Changing the season year only switches seasons: the numbers on screen
+ * belong to the season that was showing, so nothing else is saved until the
+ * other season's own values have loaded. A season's period kind can't change
+ * once it has started and has birds: every bird, joker and spend is keyed by
+ * its period.
  */
 export async function saveSettings(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
   await requireAdmin();
@@ -36,13 +40,19 @@ export async function saveSettings(_prev: ActionResult | null, formData: FormDat
     return { ok: false, error: "Birds needed to stay in can't be more than the birds allowed per period." };
   }
 
-  const { timezone } = await getSettings();
+  const saved = await getSettings();
+  if (saved.currentYear !== undefined && saved.currentYear !== s.currentYear) {
+    await db.settings.update({ where: { id: "default" }, data: { currentYear: s.currentYear } });
+    updateTag(SETTINGS_TAG);
+    return { ok: true, message: `Now on the ${s.currentYear} season. Nothing else was changed: check its settings below, then save.` };
+  }
+
   const season = await getSeason(s.currentYear);
   const kind = s.periodKind ?? season.periodKind;
-  if (kind !== season.periodKind && seasonStarted(s.currentYear, new Date(), timezone)) {
+  if (kind !== season.periodKind && (await isSeasonKindLocked(s.currentYear))) {
     return {
       ok: false,
-      error: `The ${s.currentYear} season has started, so it stays ${season.periodKind === "MONTHLY" ? "monthly" : "weekly"}. Change it for next season instead.`,
+      error: `The ${s.currentYear} season has started and has birds logged, so it stays ${season.periodKind === "MONTHLY" ? "monthly" : "weekly"}. Change it for next season instead.`,
     };
   }
 
