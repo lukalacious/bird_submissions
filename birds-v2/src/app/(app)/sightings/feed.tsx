@@ -125,7 +125,7 @@ function Badge({ tone, children }: { tone: "lifer" | "first" | "golden"; childre
   const tones = {
     lifer: "bg-lilac-wash text-ink",
     first: "bg-roller-wash text-ink",
-    golden: "bg-weaver text-[oklch(0.3_0.07_75)]",
+    golden: "bg-weaver text-weaver-on",
   };
   return <span className={`rounded-full px-2 py-0.5 text-sm font-semibold whitespace-nowrap ${tones[tone]}`}>{children}</span>;
 }

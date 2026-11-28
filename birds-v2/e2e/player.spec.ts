@@ -116,12 +116,25 @@ test("Species lists what the club has seen and who saw it", async ({ page }) => 
   await expect(page).toHaveURL(/m=\d{4}(&|$)/);
 });
 
+test("Species has a graph that grows through the period", async ({ page }) => {
+  await page.goto("/sightings?tab=species");
+  await page.getByRole("link", { name: "Graph" }).click();
+  await expect(page).toHaveURL(/view=graph/);
+  await expect(page.getByRole("img", { name: /^Graph of the club's species/ })).toBeVisible();
+  // the day slider starts on the latest day; the first day has less on it
+  const day = page.getByRole("slider", { name: "Day" });
+  await expect(page.getByRole("button", { name: "Play from the start" })).toBeVisible();
+  await day.fill("0");
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Biggest on / })).toBeVisible();
+});
+
 test("old Flock links still work", async ({ page }) => {
   await page.goto("/flock");
   await expect(page).toHaveURL(/\/sightings$/);
 });
 
-for (const path of ["/", "/rules", "/twitch", "/sightings", "/sightings?tab=species", "/sightings?tab=jokers", "/me", "/me/birds", "/check-in"]) {
+for (const path of ["/", "/rules", "/twitch", "/sightings", "/sightings?tab=species", "/sightings?tab=species&view=graph", "/sightings?tab=jokers", "/me", "/me/birds", "/check-in"]) {
   test(`no serious accessibility problems on ${path}`, async ({ page }) => {
     await page.goto(path);
     await page.waitForLoadState("networkidle");

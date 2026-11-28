@@ -6,6 +6,7 @@ import { feedTag, leaderboardTag } from "@/lib/tags";
 import type { Period } from "@/lib/period";
 import { summariseSpecies, type SpeciesSummary } from "@/lib/species-summary";
 import { groupOutings, type Outing } from "@/lib/outings";
+import { buildGraph, type SpeciesGraph } from "@/lib/species-graph";
 
 /**
  * Community reads. Same for every viewer, so they're cached server-side and
@@ -293,6 +294,39 @@ export async function getSpeciesSeen(period: Period, regionId: string | null): P
       family: s.bird?.species.group?.name ?? null,
       month: s.month,
       isLifer: s.isLifer,
+      at: s.createdAt.toISOString(),
+    }))
+  );
+}
+
+/** The same sightings as the Species list, as nodes that grow over the period (Species → Graph). */
+export async function getSpeciesGraph(period: Period, regionId: string | null): Promise<SpeciesGraph> {
+  "use cache";
+  cacheTag(feedTag);
+  cacheLife("minutes");
+
+  const subs = await db.submission.findMany({
+    where: {
+      year: period.year,
+      ...(period.kind === "month" ? { month: period.month } : {}),
+      ...(regionId ? { regionId } : {}),
+    },
+    select: {
+      userId: true,
+      speciesId: true,
+      customName: true,
+      createdAt: true,
+      user: { select: { name: true, username: true } },
+      bird: { select: { displayName: true, species: { select: { group: { select: { name: true } } } } } },
+    },
+  });
+  return buildGraph(
+    subs.map((s) => ({
+      userId: s.userId,
+      playerName: s.user.username ?? s.user.name ?? "Player",
+      speciesId: s.speciesId,
+      name: s.bird?.displayName ?? s.customName ?? "Unknown bird",
+      family: s.bird?.species.group?.name ?? null,
       at: s.createdAt.toISOString(),
     }))
   );

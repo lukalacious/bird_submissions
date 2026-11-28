@@ -35,7 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${fraunces.variable} ${sourceSans.variable} h-full antialiased`}>
       <body className="min-h-full">
         {isStagingSite && (
-          <p className="bg-weaver px-4 py-1.5 text-center text-sm font-semibold text-weaver-ink">
+          <p className="bg-weaver px-4 py-1.5 text-center text-sm font-semibold text-weaver-on">
             Test site: data resets every night. The real game is at bird-submissions.vercel.app
           </p>
         )}

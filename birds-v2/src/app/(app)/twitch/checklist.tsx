@@ -200,7 +200,7 @@ export function Checklist({ userId, regionId, regionLabel, birds, golden: golden
             </span>
           )}
           {golden.has(b.speciesId) && (
-            <span className="rounded-full bg-weaver px-2 py-0.5 text-sm font-semibold text-weaver-ink">Golden</span>
+            <span className="rounded-full bg-weaver px-2 py-0.5 text-sm font-semibold text-weaver-on">Golden</span>
           )}
           {seenIn !== undefined ? (
             <span className="text-sm text-ink-soft">Twitched in {monthName(seenIn)}</span>

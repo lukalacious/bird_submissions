@@ -75,7 +75,7 @@ export function SpeciesList({ rows, periodLabel }: { rows: SpeciesRow[]; periodL
                     </span>
                   </span>
                   {r.observers.length === 1 && (
-                    <span className="rounded-full bg-weaver px-2 py-0.5 text-sm font-semibold text-[oklch(0.3_0.07_75)]">only one</span>
+                    <span className="rounded-full bg-weaver px-2 py-0.5 text-sm font-semibold text-weaver-on">only one</span>
                   )}
                   <span className="min-w-9 rounded-full bg-paper-sunk px-2 py-1 text-center font-semibold tabular-nums">
                     {r.observers.length}

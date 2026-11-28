@@ -11,10 +11,11 @@ import { getChallengeMonth, periodShortLabel } from "@/lib/challenge-time";
 import { getRegions } from "@/lib/checklist";
 import { neighbours, parsePeriod, periodParam, type Period } from "@/lib/period";
 import { rivalryLine } from "@/lib/rivalry";
-import { getClubJokers, getClubPulse, getFeed, getGallery, getLeaderboard, getRecentSpecies, getRegionsSeen, getSpeciesSeen } from "@/lib/sightings";
+import { getClubJokers, getClubPulse, getFeed, getGallery, getLeaderboard, getRecentSpecies, getRegionsSeen, getSpeciesGraph, getSpeciesSeen } from "@/lib/sightings";
 import { getSeasonKinds, getSettings } from "@/lib/settings";
 import { WORLD_REGION } from "@/lib/world-list";
 import { FeedList, type FeedOuting } from "./feed";
+import { SpeciesGraphView } from "./species-graph";
 
 export const metadata = { title: "Sightings" };
 
@@ -36,11 +37,12 @@ const jokers = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 type Search = Pick<PageProps<"/sightings">, "searchParams">;
 
-function href(tab: Tab, params: { m?: string; region?: string } = {}) {
+function href(tab: Tab, params: { m?: string; region?: string; view?: string } = {}) {
   const q = new URLSearchParams();
   if (tab !== "latest") q.set("tab", tab);
   if (params.m) q.set("m", params.m);
   if (params.region) q.set("region", params.region);
+  if (params.view) q.set("view", params.view);
   const qs = q.toString();
   return qs ? `/sightings?${qs}` : "/sightings";
 }
@@ -91,14 +93,14 @@ async function SightingsTabs({ searchParams }: Search) {
 }
 
 /** "‹ October | November 2026 | ›" — steps through months or seasons, never into the future. */
-function PeriodNav({ tab, period, current, region }: { tab: Tab; period: Period; current: { year: number; month: number }; region?: string }) {
+function PeriodNav({ tab, period, current, region, view }: { tab: Tab; period: Period; current: { year: number; month: number }; region?: string; view?: string }) {
   const { prev, next } = neighbours(period, current);
   const arrow = "flex size-11 items-center justify-center rounded-full border border-rule";
   const label = (p: Period) => (p.kind === "season" ? `${p.year} season` : `${monthName(p.month)} ${p.year}`);
   return (
     <div className="flex items-center justify-between gap-2">
       {prev ? (
-        <Link href={href(tab, { m: periodParam(prev), region })} aria-label={`Earlier: ${label(prev)}`} className={arrow}>
+        <Link href={href(tab, { m: periodParam(prev), region, view })} aria-label={`Earlier: ${label(prev)}`} className={arrow}>
           <ChevronLeft aria-hidden className="size-5" />
         </Link>
       ) : (
@@ -106,7 +108,7 @@ function PeriodNav({ tab, period, current, region }: { tab: Tab; period: Period;
       )}
       <h2 className="text-xl font-semibold">{label(period)}</h2>
       {next ? (
-        <Link href={href(tab, { m: periodParam(next), region })} aria-label={`Later: ${label(next)}`} className={arrow}>
+        <Link href={href(tab, { m: periodParam(next), region, view })} aria-label={`Later: ${label(next)}`} className={arrow}>
           <ChevronRight aria-hidden className="size-5" />
         </Link>
       ) : (
@@ -143,35 +145,41 @@ async function currentMonth() {
 
 async function Species({ searchParams }: Search) {
   await requirePlayer();
-  const [{ m, region: regionRaw }, current, allRegions] = await Promise.all([searchParams, currentMonth(), getRegions()]);
+  const [{ m, region: regionRaw, view: viewRaw }, current, allRegions, settings] = await Promise.all([searchParams, currentMonth(), getRegions(), getSettings()]);
   const period = parsePeriod(m, current);
+  // the graph is the same sightings as the list, drawn as dots that grow
+  const view = viewRaw === "graph" ? "graph" : undefined;
   // only the regions this period actually has sightings in; one region (the
   // World list, from 2027) means no filter, and an old ?region= link is ignored
   const seen = new Set(await getRegionsSeen(period));
   const regions = allRegions.filter((r) => seen.has(r.id));
   const region = regions.length > 1 ? (regions.find((r) => r.name === regionRaw) ?? null) : null;
-  const summary = await getSpeciesSeen(period, region?.id ?? null);
+  const [summary, graph] = await Promise.all([
+    getSpeciesSeen(period, region?.id ?? null),
+    view === "graph" ? getSpeciesGraph(period, region?.id ?? null) : null,
+  ]);
   const mParam = periodParam(period);
   const thisSeason: Period = { kind: "season", year: period.year };
   const thisMonth: Period =
     period.kind === "month" ? period : { kind: "month", year: period.year, month: period.year === current.year ? current.month : 12 };
+  const keep = { region: region?.name, view };
 
   return (
     <div className="space-y-4">
-      <PeriodNav tab="species" period={period} current={current} region={region?.name} />
+      <PeriodNav tab="species" period={period} current={current} region={region?.name} view={view} />
       <Chips
         label="Month or season"
         items={[
-          { href: href("species", { m: periodParam(thisMonth), region: region?.name }), label: "One month", active: period.kind === "month" },
-          { href: href("species", { m: periodParam(thisSeason), region: region?.name }), label: "Whole season", active: period.kind === "season" },
+          { href: href("species", { m: periodParam(thisMonth), ...keep }), label: "One month", active: period.kind === "month" },
+          { href: href("species", { m: periodParam(thisSeason), ...keep }), label: "Whole season", active: period.kind === "season" },
         ]}
       />
       {regions.length > 1 && (
         <Chips
           label="Region"
           items={[
-            { href: href("species", { m: mParam }), label: "All regions", active: !region },
-            ...regions.map((r) => ({ href: href("species", { m: mParam, region: r.name }), label: r.label, active: region?.id === r.id })),
+            { href: href("species", { m: mParam, view }), label: "All regions", active: !region },
+            ...regions.map((r) => ({ href: href("species", { m: mParam, region: r.name, view }), label: r.label, active: region?.id === r.id })),
           ]}
         />
       )}
@@ -187,7 +195,30 @@ async function Species({ searchParams }: Search) {
           </div>
         ))}
       </dl>
-      <SpeciesList key={`${mParam}:${region?.id ?? "all"}`} rows={summary.rows} periodLabel={periodLabel(period)} />
+      <nav aria-label="List or graph" className="grid grid-cols-2 gap-1 rounded-xl bg-paper-sunk p-1">
+        {(
+          [
+            ["List", undefined],
+            ["Graph", "graph"],
+          ] as const
+        ).map(([label, v]) => (
+          <Link
+            key={label}
+            href={href("species", { m: mParam, region: region?.name, view: v })}
+            aria-current={view === v ? "true" : undefined}
+            className={`flex min-h-11 items-center justify-center rounded-lg text-sm font-semibold ${
+              view === v ? "bg-paper-raised text-ink shadow-sm" : "text-ink-soft"
+            }`}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+      {graph ? (
+        <SpeciesGraphView key={`${mParam}:${region?.id ?? "all"}`} graph={graph} timeZone={settings.timezone} periodLabel={periodLabel(period)} />
+      ) : (
+        <SpeciesList key={`${mParam}:${region?.id ?? "all"}`} rows={summary.rows} periodLabel={periodLabel(period)} />
+      )}
     </div>
   );
 }
@@ -364,7 +395,7 @@ async function Leaderboard({ searchParams }: Search) {
   const rows = await getLeaderboard(month);
   const monthLabel = monthName(month.month);
   const best = Math.max(1, ...rows.map((r) => r.monthBirds));
-  const medals = ["bg-weaver text-[oklch(0.3_0.07_75)]", "bg-paper-sunk text-ink", "bg-paper-sunk text-ink"];
+  const medals = ["bg-weaver text-weaver-on", "bg-paper-sunk text-ink", "bg-paper-sunk text-ink"];
 
   return (
     <div className="space-y-4">

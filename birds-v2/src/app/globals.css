@@ -22,6 +22,8 @@
   --lilac-wash: oklch(0.94 0.035 305);
   --weaver: oklch(0.82 0.15 88);
   --weaver-ink: oklch(0.36 0.08 75);
+  /* text ON the yellow: the yellow stays bright in dark mode, so this never flips */
+  --weaver-on: oklch(0.27 0.06 80);
   --alarm: oklch(0.55 0.17 30);
 
   --focus: oklch(0.6 0.15 225);
@@ -79,6 +81,7 @@
   --color-lilac-wash: var(--lilac-wash);
   --color-weaver: var(--weaver);
   --color-weaver-ink: var(--weaver-ink);
+  --color-weaver-on: var(--weaver-on);
   --color-alarm: var(--alarm);
 
   --font-display: var(--font-fraunces);
