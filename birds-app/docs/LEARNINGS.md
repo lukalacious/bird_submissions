@@ -334,6 +334,55 @@ SA/NL groupNames come verbatim from the hand-maintained "Group Name" column in `
 
 ---
 
+### [2026-12-02] - Month cut-off: November birds landed in December (data fix on V1 prod)
+
+**Problem:** November closed at midnight SAST. Brett Scott (USA, ~19:00 on 30 Nov his time), Shaun Chamberlain (Netherlands, 23:37 his time) and Dale Kretzinger (entering late on 2 Dec) all had their full November entries saved as **December**, with 0 November rows. The November elimination cron had already spent a joker for each of them.
+
+**Root Cause:**
+- The challenge month is fixed to SAST midnight, so players abroad (or entering late) land in the next month.
+- December has 31 days, so the cap is 31. Shaun and Dale each entered **31**, which is one over November's cap of 30.
+
+**Solution (one-off, run against V1 prod):**
+1. **Find the right DB first.** In `birds-app/.env`, `DATABASE_URL` is the **dev** Neon branch (`ep-orange-wind`), which only has data up to Jan 2026. Production is **`DATABASE_URL_PRODUCTION`** (`ep-holy-brook`). Run scripts with `export DATABASE_URL="$DATABASE_URL_PRODUCTION"`. Always check the data is real (user count, months present, latest `createdAt`) before writing.
+2. **Remove the over-cap extra** (Luke's decision): delete Shaun's 31st bird (Carrion Crow, added 29 s after his batch). For Dale, delete **Joker #19** (19 jokers played where 18 were needed) and refund it.
+3. **Move the rows:** set `Submission.month` 12 → 11 per user in one transaction. Renumber joker rows (`🃏 Joker #n`) after November's own to avoid unique-key clashes. Check the November cap. Recalculate group jokers for Nov and Dec.
+4. **Elimination:** with 30 in November they meet the threshold, so nobody is eliminated. Luke chose **not** to refund the joker the November cron spent. The move script refunded it to January automatically, so it had to be reversed by hand (`usedJokers + 1` on month 1).
+5. **Ghost December rows:** recalculating group jokers *upserts* a December `UserJoker` record. All-zero records made the three players appear on the December leaderboard with 0 birds. Fix: delete Dec records where group, bonus, total and used are all 0 and the player has no Dec rows. The app recreates them on the next submission.
+6. **Form bonus:** Brett's form (750 km penalty −3) was timestamped 1 Dec, so the −3 sat on his December record. Luke deleted his sheet row, and the −3 record was deleted by hand (see the joker notes below).
+
+**Joker accounting to know:**
+- A joker play (`useJokerForImmunity`) creates the joker row **and** adds `usedJokers + 1` on the **oldest** month with a free joker (FIFO). Deleting a joker row does **not** refund it, and the app's normal delete skips joker rows. To refund, delete the row and decrement `usedJokers` on the latest month that was charged (the "frontier", e.g. month 7 for Dale).
+- `processFormJokersCore` / `reprocess-form-jokers.ts` only **sets** the bonus for players who **have** a response that month. It never resets a player with no row back to 0, and it returns early if the month has no responses. Deleting a sheet row does not clear a bonus already stored. The month a bonus lands in comes from the response **timestamp** (re-date to `30/11/2026 23:59:59` to move it).
+- The sheet only affects bonus jokers. Which month **birds** count in is purely `Submission.month` in the DB.
+
+**Prevention:**
+- For next month-end: same steps. The one-off script (`move-dec-to-nov-2026.ts`) was deleted after use, so rebuild it from the steps above if needed. Settle these decisions **before** applying: what happens to the over-cap extra, and whether to refund the cron joker.
+- Check the target DB host/data before any prod write. A handoff named the dev URL as prod.
+
+### [2026-12-02] - Leaderboard hid active players (PR #7)
+
+**Problem:** After the fix, Dale and Brett "weren't in November": they didn't show on Community → Leaderboard.
+
+**Root Cause:** The leaderboard counts **real birds only** (`isJokerSubmission: false`; 🃏 is jokers *earned*, used as the tie-breaker). The client then showed only the top **5** (`entries.slice(0, 5)`) of the server's top **10**. Joker-heavy players (Dale 12 real, Brett 5) ranked 6th and 7th and were hidden.
+
+**Solution:** The Main Challenge (`active`) filter lists **every non-eliminated player who took part in that period, by submitting a bird OR playing a joker** (any `Submission` row, joker rows included), with no cap. Joker-only players show at 0 birds. Players with only a `UserJoker` record and no submissions are not listed. `rankLeaderboard` takes an optional `participants` list. The component has an optional `maxEntries`, and the compact region/activity board keeps `maxEntries={5}`.
+
+**Mistake along the way:** PR #7 first padded the board with every non-eliminated player of the year. That listed 10 people at 0 who hadn't played that month. Luke's rule: *the board shows active players still in the game for that month, not everyone*. Fixed in the follow-up PR.
+
+**Prevention:** If someone "isn't on the leaderboard", check the real-bird count and the display caps before suspecting the data. Before shipping, confirm who a list should include with Luke. "Not eliminated" ≠ "still playing".
+
+### [2026-12-02] - Production deploy silently failed for 4 days (Neon P1001)
+
+**Problem:** The PR #5 merge (28 Nov) never went live. Production kept serving PR #6, and nobody noticed until a later merge.
+
+**Root Cause:** V1's build runs `prisma migrate deploy` against the live DB. Neon didn't wake in time: `P1001: Can't reach database server at ep-holy-brook…`. This was a temporary failure, not a code error.
+
+**Solution:** The next merge (PR #7) built fine. To recover immediately, use Vercel → Deployments → **Redeploy**.
+
+**Prevention:** After merging to `main`, confirm the **Production** deployment is Ready (`vercel ls bird-submissions`). A branch push only builds a **Preview**, and Preview has no `DATABASE_URL`.
+
+---
+
 ## Template for New Entries
 
 Copy this template when adding new learnings:
@@ -373,6 +422,14 @@ Copy this template when adding new learnings:
 | Blob upload "failed to retrieve client token" | Store connected with custom env prefix → var is `BLOB_READ_WRITE_TOKEN_READ_WRITE_TOKEN`, not the default name. Pass `token: getBlobToken()` (src/lib/blob-token.ts) to `handleUpload`/`del` |
 | Can't read a Vercel env value locally | Sensitive vars pull as empty strings via `vercel env pull` — fix in code instead of copying the secret |
 | `tsc`/`next build` fails after a Next upgrade with `PrefetchForTypeCheckInternal` errors in `.next/dev/types` | Stale dev-server type output from the old version (tsconfig includes `.next/dev/types/**`). Delete `.next/dev/types` (or all of `.next`) and rebuild. Vercel is unaffected — it builds from a clean checkout |
+
+| Script hits a DB with only Jan 2026 data | That's the dev branch (`DATABASE_URL`, `ep-orange-wind`). Prod = `DATABASE_URL_PRODUCTION` (`ep-holy-brook`) |
+| Prod deploy Error `P1001: Can't reach database server` | Neon cold start during `prisma migrate deploy`. Redeploy in Vercel |
+| Merged but change not live | Check the **Production** deployment is Ready, not just the Preview |
+| Player "missing" from leaderboard | Main Challenge = not eliminated **and** has a bird or joker row that month; ranked by real birds. Check both |
+| Player shows in a month with 0 birds | Empty `UserJoker` record for that month (e.g. after a joker recalc). Safe to delete if all zeros and no rows |
+| Deleted a joker row, joker not back | App never refunds on delete. Decrement `usedJokers` on the month it was charged from |
+| Deleted a form row, bonus still there | Reprocess only updates players with a response. Clear the `UserJoker` bonus by hand |
 
 ---
 
