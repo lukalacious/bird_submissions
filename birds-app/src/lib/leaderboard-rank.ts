@@ -20,9 +20,14 @@ export interface RankedUser {
  */
 export function rankLeaderboard(
   birdCounts: Iterable<{ userId: string; birds: number }>,
-  jokerTotals: Iterable<{ userId: string; jokers: number }>
+  jokerTotals: Iterable<{ userId: string; jokers: number }>,
+  /** Users who must appear even with nothing in the period (listed with 0 birds, 0 jokers) */
+  participants: Iterable<string> = []
 ): RankedUser[] {
   const merged = new Map<string, RankedUser>();
+  for (const userId of participants) {
+    merged.set(userId, { userId, birds: 0, jokers: 0 });
+  }
 
   for (const b of birdCounts) {
     merged.set(b.userId, { userId: b.userId, birds: b.birds, jokers: 0 });
