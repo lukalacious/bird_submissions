@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LogOut, Settings, Bird, ClipboardList, User, Plus, ChevronDown, Trophy, Activity } from "lucide-react";
+import { LogOut, Settings, Bird, ClipboardList, User, Plus, ChevronDown, Trophy, Activity, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { AnimatedPage } from "@/components/ui/animated-page";
 import { BottomNav } from "@/components/ui/bottom-nav";
@@ -85,6 +85,12 @@ export default async function ProtectedLayout({
                       <Link href="/activity" className="cursor-pointer">
                         <Activity className="mr-2 h-4 w-4" />
                         Activity Feed
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/wrap" className="cursor-pointer">
+                        <Sparkles className="mr-2 h-4 w-4" />
+                        Year in Birds
                       </Link>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
