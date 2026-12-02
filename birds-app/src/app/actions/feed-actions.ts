@@ -265,17 +265,18 @@ export async function getLeaderboard(
   });
   const eliminatedUserIds = new Set(eliminatedStatuses.map((s) => s.userId));
 
-  // Main challenge: list every player still in it, even with nothing this
-  // period. Players = anyone with a submission this year (as on /admin/elimination).
-  const participants =
+  // Main challenge: players still in the game who took part in the period,
+  // i.e. submitted a bird OR played a joker (joker rows count). Players with
+  // only a UserJoker record (no submissions) are not listed.
+  const activeInPeriod =
     challengeFilter === "active"
       ? (
-          await prisma.user.findMany({
-            where: { submissions: { some: { year: targetYear } } },
-            select: { id: true },
+          await prisma.submission.groupBy({
+            by: ["userId"],
+            where: submissionWhereClause,
           })
         )
-          .map((u) => u.id)
+          .map((s) => s.userId)
           .filter((id) => !eliminatedUserIds.has(id))
       : [];
 
@@ -298,18 +299,19 @@ export async function getLeaderboard(
   const ranked = rankLeaderboard(
     submissionCounts.map((s) => ({ userId: s.userId, birds: s._count._all })),
     jokerTotals.map((j) => ({ userId: j.userId, jokers: j._sum.totalJokers || 0 })),
-    participants
+    activeInPeriod // joker-only players appear at 0 birds
   );
 
   // Filter based on challenge filter
   let filteredUsers = ranked;
   if (challengeFilter === "active") {
-    filteredUsers = ranked.filter((u) => !eliminatedUserIds.has(u.userId));
+    const inPeriod = new Set(activeInPeriod);
+    filteredUsers = ranked.filter((u) => inPeriod.has(u.userId));
   } else if (challengeFilter === "eliminated") {
     filteredUsers = ranked.filter((u) => eliminatedUserIds.has(u.userId));
   }
 
-  // Main challenge shows everyone still in it; other views keep the top 10
+  // Main challenge shows every active player from the period; other views keep the top 10
   if (challengeFilter !== "active") {
     filteredUsers = filteredUsers.slice(0, 10);
   }
