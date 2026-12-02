@@ -34,6 +34,19 @@ describe("rankLeaderboard", () => {
     expect(ranked[1]).toEqual({ userId: "jokersOnly", birds: 0, jokers: 4 });
   });
 
+  it("lists participants with nothing in the period at 0, below everyone else", () => {
+    const ranked = rankLeaderboard(
+      [{ userId: "b", birds: 4 }],
+      [{ userId: "b", jokers: 1 }],
+      ["a", "b", "z"]
+    );
+    expect(ranked).toEqual([
+      { userId: "b", birds: 4, jokers: 1 },
+      { userId: "a", birds: 0, jokers: 0 },
+      { userId: "z", birds: 0, jokers: 0 },
+    ]);
+  });
+
   it("does not let jokers outrank birds", () => {
     const ranked = rankLeaderboard(
       [

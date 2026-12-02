@@ -13,6 +13,8 @@ interface LeaderboardProps {
   allTimeEntries: LeaderboardEntry[];
   /** Passed through when fetching past months so the filter stays consistent */
   challengeFilter?: "all" | "active" | "eliminated";
+  /** Show only the top N (compact views). Omit to show every entry. */
+  maxEntries?: number;
 }
 
 const MONTH_NAMES = [
@@ -140,6 +142,7 @@ export function Leaderboard({
   monthlyEntries,
   allTimeEntries,
   challengeFilter = "all",
+  maxEntries,
 }: LeaderboardProps) {
   const now = new Date();
   const currentYear = now.getFullYear();
@@ -249,7 +252,7 @@ export function Leaderboard({
                 <p className="text-sm">Loading {MONTH_NAMES[selectedMonth - 1]}...</p>
               </div>
             ) : entries.length > 0 ? (
-              entries.slice(0, 5).map((entry, index) => (
+              (maxEntries ? entries.slice(0, maxEntries) : entries).map((entry, index) => (
                 <LeaderboardItem key={entry.userId} entry={entry} index={index} />
               ))
             ) : (

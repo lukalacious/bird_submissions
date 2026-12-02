@@ -65,6 +65,7 @@ export function CommunitySection({
               <Leaderboard
                 monthlyEntries={monthlyLeaderboard}
                 allTimeEntries={allTimeLeaderboard}
+                maxEntries={5}
               />
             )}
           </motion.div>

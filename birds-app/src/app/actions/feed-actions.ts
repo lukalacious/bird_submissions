@@ -260,10 +260,24 @@ export async function getLeaderboard(
 
   // Get eliminated user IDs for filtering
   const eliminatedStatuses = await prisma.userChallengeStatus.findMany({
-    where: { year: currentYear, isEliminated: true },
+    where: { year: targetYear, isEliminated: true },
     select: { userId: true },
   });
   const eliminatedUserIds = new Set(eliminatedStatuses.map((s) => s.userId));
+
+  // Main challenge: list every player still in it, even with nothing this
+  // period. Players = anyone with a submission this year (as on /admin/elimination).
+  const participants =
+    challengeFilter === "active"
+      ? (
+          await prisma.user.findMany({
+            where: { submissions: { some: { year: targetYear } } },
+            select: { id: true },
+          })
+        )
+          .map((u) => u.id)
+          .filter((id) => !eliminatedUserIds.has(id))
+      : [];
 
   // Birds seen per user and jokers earned per user, both for ALL users so the
   // ranking can use them. Joker immunity rows are not real birds, so exclude.
@@ -283,7 +297,8 @@ export async function getLeaderboard(
   // Rank: most birds first, then most jokers as the tie-breaker
   const ranked = rankLeaderboard(
     submissionCounts.map((s) => ({ userId: s.userId, birds: s._count._all })),
-    jokerTotals.map((j) => ({ userId: j.userId, jokers: j._sum.totalJokers || 0 }))
+    jokerTotals.map((j) => ({ userId: j.userId, jokers: j._sum.totalJokers || 0 })),
+    participants
   );
 
   // Filter based on challenge filter
@@ -294,8 +309,10 @@ export async function getLeaderboard(
     filteredUsers = ranked.filter((u) => eliminatedUserIds.has(u.userId));
   }
 
-  // Take top 10 after filtering
-  filteredUsers = filteredUsers.slice(0, 10);
+  // Main challenge shows everyone still in it; other views keep the top 10
+  if (challengeFilter !== "active") {
+    filteredUsers = filteredUsers.slice(0, 10);
+  }
 
   // Get user details
   const userIds = filteredUsers.map((u) => u.userId);
